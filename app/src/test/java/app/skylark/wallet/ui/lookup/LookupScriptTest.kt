@@ -60,6 +60,18 @@ class LookupScriptTest {
         assertTrue(script.contains("st.setProperty('position', 'fixed', 'important');"))
         // reCAPTCHA が一部でも書き換えたら当て直すよう、書き込んだ cssText 全体と比べる
         assertTrue(script.contains("box.__skylarkFitCss === st.cssText"))
+        // iframe は width/height 100% なので、外側の枠の大きさを吹き出し本体に指定する
+        assertTrue(script.contains("parseFloat(holder.style.width)"))
+        assertTrue(script.contains("st.setProperty('width', w + 'px', 'important');"))
+        // 表示直後は transition で計算値が hidden のことがあるので、reCAPTCHA が書いた値で判断する
+        assertTrue(script.contains("if (holder.style.visibility === 'hidden') return;"))
+    }
+
+    @Test
+    fun `fill cancels site scale on challenge iframe only after fitting`() {
+        val script = LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP)
+        assertTrue(script.contains("[data-skylark-challenge]>iframe{transform:none!important;}"))
+        assertTrue(script.contains("box.setAttribute('data-skylark-challenge', '');"))
     }
 
     @Test
