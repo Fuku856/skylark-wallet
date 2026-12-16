@@ -122,6 +122,8 @@ object LookupScript {
      *   外側をタップすると閉じる全面の膜（fixed）のために残し、白地・枠線・影だけ吹き出し本体へ移す。
      *   的外れな位置に残る吹き出しの矢印（absolute の兄弟要素）は隠す。
      *
+     * 置いた後は実際の位置（getBoundingClientRect）を測り、ずれていれば補正する。
+     *
      * DOM の変化・ピンチズーム・スクロール・画面の大きさの変化のたびに置き直す。書き込んだ結果（cssText）を覚えておき、
      * 同じなら書かない（自分の書き込みで MutationObserver が回り続けないように）。reCAPTCHA が一部でも書き換えたら当て直す。
      */
@@ -132,8 +134,13 @@ object LookupScript {
           style.textContent = ${quote(ANCHOR_CSS)};
           (document.head || document.documentElement).appendChild(style);
           var anchorScale = 1;
+          var touched = false;
+          window.addEventListener('touchstart', function() { touched = true; }, true);
           var setVar = function(el, name, value) {
             if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
+          };
+          var px = function(value) {
+            return /px$/.test(value || '') ? parseFloat(value) : NaN;
           };
           var fitAnchor = function() {
             var a = document.querySelector('[$ANCHOR_ATTR]');
@@ -144,6 +151,11 @@ object LookupScript {
             var s = Math.max(1, Math.min(anchorScale, room > 0 ? room : anchorScale));
             setVar(a, '--skylark-anchor-scale', s.toFixed(3));
             setVar(a, '--skylark-anchor-h', Math.ceil(inner.offsetHeight * s) + 'px');
+            // fill の時点ではまだ拡大前なので、初めて拡大したときにもう一度中央へ出す（利用者が触った後は動かさない）
+            if (!a.__skylarkScrolled) {
+              a.__skylarkScrolled = true;
+              if (!touched) a.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
           };
           var fitChallenge = function() {
             var frame = document.querySelector('iframe[src*="/recaptcha/"][src*="/bframe"]');
@@ -155,7 +167,10 @@ object LookupScript {
             if (holder.style.visibility === 'hidden') return;
             // iframe は width/height 100% で、大きさは外側の枠（holder）に reCAPTCHA が指定する。吹き出し本体（box）を
             // fixed にすると枠の大きさが届かなくなる（iframe が既定の 300x150 に縮む）ので、同じ大きさを box に指定する
-            var w = parseFloat(holder.style.width), h = parseFloat(holder.style.height);
+            // px 以外（% など）で書かれていたら、枠の実際の大きさを使う
+            var hs = holder.style;
+            var w = px(hs.width), h = px(hs.height);
+            if (!(w > 0 && h > 0) && hs.width && hs.height) { w = holder.clientWidth; h = holder.clientHeight; }
             if (!(w > 0 && h > 0) && !box.__skylarkFitKey) { w = box.offsetWidth; h = box.offsetHeight; }
             if (!(w > 0 && h > 0)) { w = box.__skylarkFitW; h = box.__skylarkFitH; }
             if (!(w > 0 && h > 0)) return;
@@ -170,7 +185,7 @@ object LookupScript {
             var y = Math.round((vv ? vv.offsetTop : 0) + vh / 2);
             var s = (Math.min(vw * $CHALLENGE_FILL / (w + 2), vh * $CHALLENGE_FILL / (h + 2))).toFixed(3);
             var key = [w, h, x, y, s].join(',');
-            var st = box.style, hs = holder.style;
+            var st = box.style;
             if (box.__skylarkFitKey === key && box.__skylarkFitCss === st.cssText && holder.__skylarkFitCss === hs.cssText) return;
             box.setAttribute('$CHALLENGE_ATTR', '');
             st.setProperty('position', 'fixed', 'important');
@@ -189,6 +204,13 @@ object LookupScript {
             hs.setProperty('background-color', 'transparent', 'important');
             hs.setProperty('border-color', 'transparent', 'important');
             hs.setProperty('box-shadow', 'none', 'important');
+            // fixed の基準が画面でない（祖先に transform などが付いた）と位置がずれるので、実際の位置を測って補正する
+            var r = box.getBoundingClientRect();
+            var dx = x - (r.left + r.right) / 2, dy = y - (r.top + r.bottom) / 2;
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+              st.setProperty('left', Math.round(x + dx) + 'px', 'important');
+              st.setProperty('top', Math.round(y + dy) + 'px', 'important');
+            }
             box.__skylarkFitKey = key;
             box.__skylarkFitW = w;
             box.__skylarkFitH = h;

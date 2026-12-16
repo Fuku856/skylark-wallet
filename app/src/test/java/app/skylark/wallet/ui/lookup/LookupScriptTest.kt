@@ -58,13 +58,7 @@ class LookupScriptTest {
         assertTrue(script.contains("iframe[src*=\"/recaptcha/\"][src*=\"/bframe\"]"))
         assertTrue(script.contains("window.visualViewport"))
         assertTrue(script.contains("st.setProperty('position', 'fixed', 'important');"))
-        // reCAPTCHA が一部でも書き換えたら当て直すよう、書き込んだ cssText 全体と比べる
-        assertTrue(script.contains("box.__skylarkFitCss === st.cssText"))
-        // iframe は width/height 100% なので、外側の枠の大きさを吹き出し本体に指定する
-        assertTrue(script.contains("parseFloat(holder.style.width)"))
-        assertTrue(script.contains("st.setProperty('width', w + 'px', 'important');"))
-        // 表示直後は transition で計算値が hidden のことがあるので、reCAPTCHA が書いた値で判断する
-        assertTrue(script.contains("if (holder.style.visibility === 'hidden') return;"))
+        // 動きは LookupFitScriptTest で、仮の DOM の上で確かめる
     }
 
     @Test
