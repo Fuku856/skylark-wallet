@@ -245,7 +245,7 @@ class LookupPageDriver(
         }
         handler.removeCallbacks(pageTimeout)
         val code = code9 ?: return
-        val script = runCatching { LookupScript.fill(code, agree) }.getOrNull()
+        val script = runCatching { LookupScript.fill(code, agree, viewWidthDp()) }.getOrNull()
             ?: return fail(RefreshViewModel.PageProblem.Unexpected)
         webView.evaluateJavascript(script) { raw ->
             if (gen != generation) return@evaluateJavascript
@@ -289,6 +289,13 @@ class LookupPageDriver(
                 }
             }
         }
+    }
+
+    /** WebView の幅（dp）。まだ配置されていなければ画面の幅を使う。 */
+    private fun viewWidthDp(): Float {
+        val metrics = webView.resources.displayMetrics
+        val px = webView.width.takeIf { it > 0 } ?: metrics.widthPixels
+        return px / metrics.density
     }
 
     private fun isBlankDocument(html: String): Boolean = (Jsoup.parse(html).body()?.childrenSize() ?: 0) == 0
