@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.javascript.Context
+import java.util.Locale
 
 class LookupScriptTest {
 
@@ -27,10 +29,27 @@ class LookupScriptTest {
     }
 
     @Test
-    fun `fill enlarges recaptcha anchor with stylesheet`() {
-        val script = LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = 1024f)
-        assertTrue(script.contains("#charge-recaptcha>div{transform:scale(1.000)!important;"))
-        assertTrue(script.contains("height:78.0px!important;"))
+    fun `fill marks found widget so stylesheet also applies to fallback element`() {
+        val script = LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP)
+        assertTrue(script.contains("w.setAttribute('data-skylark-anchor', '');"))
+        assertTrue(script.contains("[data-skylark-anchor]>div{transform:scale(var(--skylark-anchor-scale,1))!important;"))
+        assertFalse(script.contains("#charge-recaptcha{"))
+    }
+
+    @Test
+    fun `fill passes anchor scale and caps it by widget width in page`() {
+        assertTrue(LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = 1024f).contains("window.__skylarkSetAnchorScale(1.000);"))
+        assertTrue(LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP).contains("var room = a.clientWidth / inner.offsetWidth;"))
+    }
+
+    @Test
+    fun `fill keeps lookup going when layout fix throws`() {
+        val script = LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP)
+        val tryAt = script.indexOf("try {")
+        val catchAt = script.indexOf("} catch (e) {}")
+        val okAt = script.lastIndexOf("return 'ok';")
+        assertTrue(tryAt in 0 until catchAt)
+        assertTrue(catchAt < okAt)
     }
 
     @Test
@@ -39,6 +58,26 @@ class LookupScriptTest {
         assertTrue(script.contains("iframe[src*=\"/recaptcha/\"][src*=\"/bframe\"]"))
         assertTrue(script.contains("window.visualViewport"))
         assertTrue(script.contains("st.setProperty('position', 'fixed', 'important');"))
+        // reCAPTCHA が一部でも書き換えたら当て直すよう、書き込んだ cssText 全体と比べる
+        assertTrue(script.contains("box.__skylarkFitCss === st.cssText"))
+    }
+
+    @Test
+    fun `update anchor scale does nothing before fill installs it`() {
+        assertEquals(
+            "window.__skylarkSetAnchorScale && window.__skylarkSetAnchorScale(1.000);",
+            LookupScript.updateAnchorScale(1024f),
+        )
+    }
+
+    @Test
+    fun `injected scripts are valid javascript`() {
+        assertParses(LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP))
+        assertParses(LookupScript.fill("ABC123XYZ", agree = false, viewWidthDp = 1024f))
+        assertParses(LookupScript.updateAnchorScale(PHONE_DP))
+        assertParses(LookupScript.TOKEN_READY)
+        assertParses(LookupScript.SUBMIT)
+        assertParses(LookupScript.OUTER_HTML)
     }
 
     @Test
@@ -62,13 +101,18 @@ class LookupScriptTest {
     }
 
     @Test
-    fun `anchor css uses dot decimal regardless of locale`() {
-        val original = java.util.Locale.getDefault()
+    fun `anchor scale uses dot decimal regardless of locale`() {
+        val original = Locale.getDefault()
         try {
-            java.util.Locale.setDefault(java.util.Locale.GERMANY)
-            assertFalse(LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP).contains(Regex("scale\\(\\d+,\\d")))
+            Locale.setDefault(Locale.GERMANY)
+            val script = LookupScript.fill("ABC123XYZ", agree = true, viewWidthDp = PHONE_DP)
+            assertTrue(Regex("__skylarkSetAnchorScale\\(\\d+\\.\\d{3}\\);").containsMatchIn(script))
+            assertEquals(
+                "window.__skylarkSetAnchorScale && window.__skylarkSetAnchorScale(1.000);",
+                LookupScript.updateAnchorScale(1024f),
+            )
         } finally {
-            java.util.Locale.setDefault(original)
+            Locale.setDefault(original)
         }
     }
 
@@ -109,6 +153,17 @@ class LookupScriptTest {
         assertNull(LookupScript.decodeString("true"))
         assertNull(LookupScript.decodeString("{\"a\":1}"))
         assertNull(LookupScript.decodeString("not json"))
+    }
+
+    /** 構文として正しい JavaScript か（実行はしない）。 */
+    private fun assertParses(script: String) {
+        val cx = Context.enter()
+        try {
+            cx.languageVersion = Context.VERSION_ES6
+            cx.compileString(script, "injected.js", 1, null)
+        } finally {
+            Context.exit()
+        }
     }
 
     private companion object {
