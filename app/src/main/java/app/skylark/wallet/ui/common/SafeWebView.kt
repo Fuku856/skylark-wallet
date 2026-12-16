@@ -25,16 +25,16 @@ fun WebView.applySafeSettings(javaScriptEnabled: Boolean) {
  * 照会（サイトの入力画面）用の設定。reCAPTCHA が動くよう JavaScript と DOM ストレージだけを有効にし、
  * それ以外は [applySafeSettings] と同じく無効にする。User-Agent は変えない。
  *
- * サイトは `viewport width=1024` を指定しているが、そのまま縮小表示すると reCAPTCHA のチェックボックスが
- * 小さくなりすぎるため、端末の幅で描く（はみ出す部分は横スクロール・ピンチズームで見られる）。
+ * サイトは `viewport width=1024` 前提の固定幅で作られているので、その指定どおりに描いて画面の幅へ縮小し、
+ * 最初からページ全体を見せる。縮小で小さくなる reCAPTCHA は、ページに入れる CSS で拡大する（[app.skylark.wallet.ui.lookup.LookupScript.fill]）。
  */
 @SuppressLint("SetJavaScriptEnabled")
 fun WebView.applyLookupSettings() {
     applySafeSettings(javaScriptEnabled = true)
     settings.apply {
         domStorageEnabled = true
-        useWideViewPort = false
-        loadWithOverviewMode = false
+        useWideViewPort = true
+        loadWithOverviewMode = true
         builtInZoomControls = true
         displayZoomControls = false
     }

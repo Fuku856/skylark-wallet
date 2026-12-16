@@ -3,6 +3,7 @@ package app.skylark.wallet.ui.lookup
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -118,6 +119,15 @@ class LookupPageDriver(
 
     private val poll = Runnable { checkToken(generation) }
 
+    /** 画面の回転などで WebView の幅が変わったら、チェックボックスの拡大率を入れ直す。 */
+    private val layoutListener = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (right - left != oldRight - oldLeft) updateAnchorScale()
+    }
+
+    init {
+        webView.addOnLayoutChangeListener(layoutListener)
+    }
+
     /** 入力画面や結果ページが [PAGE_TIMEOUT_MILLIS] たっても出なければ想定外として終える。 */
     private val pageTimeout = Runnable {
         DebugLog.log("lookup", "page timeout submitted=$submitted")
@@ -182,6 +192,7 @@ class LookupPageDriver(
     fun release() {
         generation++
         handler.removeCallbacksAndMessages(null)
+        webView.removeOnLayoutChangeListener(layoutListener)
     }
 
     private fun fail(problem: RefreshViewModel.PageProblem) {
@@ -245,7 +256,7 @@ class LookupPageDriver(
         }
         handler.removeCallbacks(pageTimeout)
         val code = code9 ?: return
-        val script = runCatching { LookupScript.fill(code, agree) }.getOrNull()
+        val script = runCatching { LookupScript.fill(code, agree, viewWidthDp()) }.getOrNull()
             ?: return fail(RefreshViewModel.PageProblem.Unexpected)
         webView.evaluateJavascript(script) { raw ->
             if (gen != generation) return@evaluateJavascript
@@ -289,6 +300,18 @@ class LookupPageDriver(
                 }
             }
         }
+    }
+
+    private fun updateAnchorScale() {
+        if (!inputHandled || submitted || failed || !LookupHost.isAllowed(webView.url)) return
+        webView.evaluateJavascript(LookupScript.updateAnchorScale(viewWidthDp()), null)
+    }
+
+    /** WebView の幅（dp）。まだ配置されていなければ画面の幅を使う。 */
+    private fun viewWidthDp(): Float {
+        val metrics = webView.resources.displayMetrics
+        val px = webView.width.takeIf { it > 0 } ?: metrics.widthPixels
+        return px / metrics.density
     }
 
     private fun isBlankDocument(html: String): Boolean = (Jsoup.parse(html).body()?.childrenSize() ?: 0) == 0
