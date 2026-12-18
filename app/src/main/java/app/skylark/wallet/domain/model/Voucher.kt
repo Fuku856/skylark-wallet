@@ -60,5 +60,9 @@ data class Voucher(
         /** 期限の近い順（期限不明は最後、同じなら登録順）。 */
         val ExpiryOrder: Comparator<Voucher> =
             compareBy<Voucher, Long?>(nullsLast()) { it.expiryAt }.thenBy { it.createdAt }
+
+        /** 残高の少ない順（残高不明は最後、同じなら期限の近い順）。 */
+        val BalanceOrder: Comparator<Voucher> =
+            compareBy<Voucher, Int?>(nullsLast()) { it.balance }.then(ExpiryOrder)
     }
 }

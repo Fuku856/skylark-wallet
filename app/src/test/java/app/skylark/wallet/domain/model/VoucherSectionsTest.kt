@@ -23,6 +23,9 @@ class VoucherSectionsTest {
 
     private val sections = VoucherSections.of(listOf(usedNew, later, usedNoBarcode, expired, soon, usedOld))
 
+    private fun barcodeIds(initialId: String?, order: BarcodeOrder) =
+        sections.barcodeList(initialId, now, order).map { it.id }
+
     @Test
     fun `active is ordered by expiry and used by newest registration first`() {
         assertEquals(listOf("expired", "soon", "later"), sections.active.map { it.id })
@@ -32,6 +35,47 @@ class VoucherSectionsTest {
     @Test
     fun `barcode button shows usable vouchers only`() {
         assertEquals(listOf("soon", "later"), sections.barcodeList(null, now).map { it.id })
+    }
+
+    @Test
+    fun `barcode button can order by balance`() {
+        assertEquals(listOf("later", "soon"), barcodeIds(null, BarcodeOrder.BALANCE))
+    }
+
+    @Test
+    fun `same balance is ordered by expiry`() {
+        val sameBalance = voucher("sameBalance", 500, now + 10 * day, createdAt = 7)
+        val list = VoucherSections.of(listOf(soon, later, sameBalance)).barcodeList(null, now, BarcodeOrder.BALANCE)
+        assertEquals(listOf("sameBalance", "later", "soon"), list.map { it.id })
+    }
+
+    @Test
+    fun `unknown balance comes last in balance order`() {
+        val unknown = voucher("unknown", null, now + day, createdAt = 7)
+        val list = VoucherSections.of(listOf(unknown, soon, later)).barcodeList(null, now, BarcodeOrder.BALANCE)
+        assertEquals(listOf("later", "soon", "unknown"), list.map { it.id })
+    }
+
+    @Test
+    fun `balance order does not affect barcode opened from a voucher`() {
+        assertEquals(listOf("expired", "soon", "later"), barcodeIds("soon", BarcodeOrder.BALANCE))
+        assertEquals(listOf("usedNew", "usedOld"), barcodeIds("usedNew", BarcodeOrder.BALANCE))
+    }
+
+    @Test
+    fun `keepOrder keeps the opened order after balances change`() {
+        val updated = VoucherSections.of(listOf(soon.copy(balance = 100), later))
+            .barcodeList(null, now, BarcodeOrder.BALANCE)
+        assertEquals(listOf("soon", "later"), updated.map { it.id })
+        assertEquals(listOf("later", "soon"), VoucherSections.keepOrder(updated, listOf("later", "soon")).map { it.id })
+    }
+
+    @Test
+    fun `keepOrder drops missing vouchers and appends new ones`() {
+        assertEquals(
+            listOf("later", "soon", "expired"),
+            VoucherSections.keepOrder(listOf(soon, expired, later), listOf("gone", "later", "soon")).map { it.id },
+        )
     }
 
     @Test

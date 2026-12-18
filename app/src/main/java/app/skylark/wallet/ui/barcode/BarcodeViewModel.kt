@@ -23,6 +23,12 @@ class BarcodeViewModel @Inject constructor(
 
     private val initialId: String? = savedStateHandle.get<String>(ARG_ID)?.ifBlank { null }
 
+    /**
+     * 最初に表示したときの券の並び。
+     * 表示中に残高や期限が更新されても、見ている券が別の券に入れ替わらないようこの順を保つ。
+     */
+    private var openedOrder: List<String>? = null
+
     data class UiState(
         val loading: Boolean = true,
         val vouchers: List<Voucher> = emptyList(),
@@ -31,8 +37,10 @@ class BarcodeViewModel @Inject constructor(
     )
 
     val state: StateFlow<UiState> = combine(repository.observeVouchers(), settingsRepository.settings) { all, settings ->
-        // ホームと同じ区分・同じ順で並べる（使用済みの券から開いたときは使用済みの券だけ）
-        val list = VoucherSections.of(all).barcodeList(initialId, System.currentTimeMillis())
+        // 券から開いたときはホームと同じ区分・同じ順、バーコードボタンから開いたときは設定の順で並べる
+        val sorted = VoucherSections.of(all).barcodeList(initialId, System.currentTimeMillis(), settings.barcodeOrder)
+        val list = openedOrder?.let { VoucherSections.keepOrder(sorted, it) } ?: sorted
+        openedOrder = list.map { it.id }
         UiState(
             loading = false,
             vouchers = list,
