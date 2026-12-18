@@ -28,7 +28,7 @@
 
 ### バーコード
 
-- 取得した13桁の番号から EAN-13 のバーコードをアプリ内で描画します。複数の券は横に送って切り替えられます。
+- 取得した13桁の番号から EAN-13 のバーコードをアプリ内で描画します。複数の券は横に送って切り替えられます（並び順は設定で変更可）。
 - 表示中は画面を最大輝度にします（設定で OFF 可、バーコードのタップで切り替え）。
 - 「公式画面で表示」から、前回照会したときの保存済み画面、またはその場で照会した最新の公式画面を WebView で表示できます。
 
@@ -40,6 +40,7 @@
 |---|---|
 | 起動時にロック | 生体認証または画面ロックで解除する（有効化時にも認証を確認） |
 | バーコード表示時に明るさを最大にする | 既定 ON |
+| バーコードの表示順 | 期限が近い順（既定）/ 残高が少ない順。ホームのバーコードボタンから続けて表示するときの順番（券の「バーコード」から開いたときはホームと同じ順） |
 | 有効期限の通知 | 期限の30日前と7日前に通知する。WorkManager で1日1回、保存済みの期限だけを見る（サイトにはアクセスしない） |
 | テーマ | システム既定 / ライト / ダーク |
 | サイトの利用規約 | 同意状態の確認・同意・取り消し |
@@ -62,7 +63,7 @@ app/src/main/
       │    ├── backup/           # 端末移行用バックアップ（BackupFormat / BackupPayload / BackupPassword / BackupManager）
       │    ├── local/crypto/     # Tink + Android Keystore（AES-256-GCM, AAD = 券の ID）
       │    ├── local/db/         # Room（VoucherEntity / VoucherDao）
-      │    ├── local/prefs/      # DataStore（規約同意・ロック・輝度・通知・テーマ・裏設定）
+      │    ├── local/prefs/      # DataStore（規約同意・ロック・輝度・バーコードの表示順・通知・テーマ・裏設定）
       │    ├── remote/           # ResultParser / BarcodeImageInliner / LookupLogInterceptor
       │    └── repository/       # VoucherRepositoryImpl
       ├── di/                    # Hilt モジュール（OkHttp・Room・DataStore など）

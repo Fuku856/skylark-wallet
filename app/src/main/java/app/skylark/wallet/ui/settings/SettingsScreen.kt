@@ -49,6 +49,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.skylark.wallet.BuildConfig
 import app.skylark.wallet.R
+import app.skylark.wallet.domain.model.BarcodeOrder
 import app.skylark.wallet.domain.model.ThemeMode
 import app.skylark.wallet.notification.ExpiryNotifier
 import app.skylark.wallet.ui.common.openExternalUrl
@@ -114,12 +115,31 @@ fun SettingsScreen(
                         }
                     },
                 )
-                ThemeItem(selected = s.themeMode, onSelect = viewModel::setThemeMode)
+                ChoiceItem(
+                    title = stringResource(R.string.settings_theme),
+                    options = listOf(
+                        ThemeMode.SYSTEM to R.string.settings_theme_system,
+                        ThemeMode.LIGHT to R.string.settings_theme_light,
+                        ThemeMode.DARK to R.string.settings_theme_dark,
+                    ),
+                    selected = s.themeMode,
+                    onSelect = viewModel::setThemeMode,
+                )
                 SwitchItem(
                     title = stringResource(R.string.settings_brightness),
                     summary = stringResource(R.string.settings_brightness_summary),
                     checked = s.autoBrightness,
                     onCheckedChange = viewModel::setAutoBrightness,
+                )
+                ChoiceItem(
+                    title = stringResource(R.string.settings_barcode_order),
+                    summary = stringResource(R.string.settings_barcode_order_summary),
+                    options = listOf(
+                        BarcodeOrder.EXPIRY to R.string.settings_barcode_order_expiry,
+                        BarcodeOrder.BALANCE to R.string.settings_barcode_order_balance,
+                    ),
+                    selected = s.barcodeOrder,
+                    onSelect = viewModel::setBarcodeOrder,
                 )
                 SwitchItem(
                     title = stringResource(R.string.settings_notification),
@@ -167,27 +187,32 @@ fun SettingsScreen(
 
 private const val REPOSITORY_URL = "https://github.com/Fuku856/skylark-wallet"
 
+/** 並んだボタンから1つを選ぶ設定項目。[options] は値と表示名のリソースの組。 */
 @Composable
-private fun ThemeItem(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val options = listOf(
-        ThemeMode.SYSTEM to R.string.settings_theme_system,
-        ThemeMode.LIGHT to R.string.settings_theme_light,
-        ThemeMode.DARK to R.string.settings_theme_dark,
-    )
+private fun <T> ChoiceItem(
+    title: String,
+    options: List<Pair<T, Int>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    summary: String? = null,
+) {
     ListItem(
-        headlineContent = { Text(stringResource(R.string.settings_theme)) },
+        headlineContent = { Text(title) },
         supportingContent = {
-            SingleChoiceSegmentedButtonRow(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                options.forEachIndexed { index, (mode, label) ->
-                    SegmentedButton(
-                        selected = mode == selected,
-                        onClick = { onSelect(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(stringResource(label)) }
+            Column {
+                summary?.let { Text(it) }
+                SingleChoiceSegmentedButtonRow(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    options.forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                        ) { Text(stringResource(label)) }
+                    }
                 }
             }
         },

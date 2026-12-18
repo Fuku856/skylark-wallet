@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.skylark.wallet.domain.model.AppSettings
+import app.skylark.wallet.domain.model.BarcodeOrder
 import app.skylark.wallet.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,7 @@ class SettingsRepository @Inject constructor(
         val EXPIRY_NOTIFICATION = booleanPreferencesKey("expiry_notification")
         val NOTIFIED_KEYS = stringSetPreferencesKey("notified_keys")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val BARCODE_ORDER = stringPreferencesKey("barcode_order")
         val DEBUG_LOG = booleanPreferencesKey("debug_log")
     }
 
@@ -42,6 +44,7 @@ class SettingsRepository @Inject constructor(
             autoBrightness = prefs[Keys.AUTO_BRIGHTNESS] ?: true,
             expiryNotification = prefs[Keys.EXPIRY_NOTIFICATION] ?: false,
             themeMode = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] } ?: ThemeMode.SYSTEM,
+            barcodeOrder = BarcodeOrder.entries.firstOrNull { it.name == prefs[Keys.BARCODE_ORDER] } ?: BarcodeOrder.EXPIRY,
             debugLog = prefs[Keys.DEBUG_LOG] ?: false,
         )
     }
@@ -61,6 +64,8 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { it[Keys.EXPIRY_NOTIFICATION] = enabled }
 
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+
+    suspend fun setBarcodeOrder(order: BarcodeOrder) = context.dataStore.edit { it[Keys.BARCODE_ORDER] = order.name }
 
     suspend fun setDebugLog(enabled: Boolean) = context.dataStore.edit { it[Keys.DEBUG_LOG] = enabled }
 
