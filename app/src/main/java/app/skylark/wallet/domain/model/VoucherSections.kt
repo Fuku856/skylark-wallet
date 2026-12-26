@@ -9,7 +9,7 @@ data class VoucherSections(
 ) {
     /**
      * バーコード画面で並べる券。
-     * [initialId] があればその券と同じ区分の券をホームと同じ順で返す。
+     * [initialId] があればその券1枚のみ（バーコード13桁がある場合）を返す。
      * 無ければ未使用かつ期限内の券を [order] の順で返す（期限切れの券は出さない）。
      */
     fun barcodeList(
@@ -17,18 +17,17 @@ data class VoucherSections(
         now: Long,
         order: BarcodeOrder = BarcodeOrder.EXPIRY,
     ): List<Voucher> {
-        val active = active.filter { it.barcode13 != null }
-        val used = used.filter { it.barcode13 != null }
-        return when {
-            initialId != null && active.any { it.id == initialId } -> active
-            initialId != null && used.any { it.id == initialId } -> used
-            else -> active.filterNot { it.isExpired(now) }.sortedWith(
+        if (initialId != null) {
+            return (active + used).filter { it.id == initialId && it.barcode13 != null }
+        }
+        return active
+            .filter { it.barcode13 != null && !it.isExpired(now) }
+            .sortedWith(
                 when (order) {
                     BarcodeOrder.EXPIRY -> Voucher.ExpiryOrder
                     BarcodeOrder.BALANCE -> Voucher.BalanceOrder
                 },
             )
-        }
     }
 
     companion object {

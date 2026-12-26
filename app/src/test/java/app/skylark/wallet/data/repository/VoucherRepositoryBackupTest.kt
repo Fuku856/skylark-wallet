@@ -123,6 +123,22 @@ class VoucherRepositoryBackupTest {
     }
 
     @Test
+    fun `addAll encrypts each voucher with its own id`() = runTest {
+        val dao = FakeDao()
+        val repository = VoucherRepositoryImpl(dao, newCipher())
+
+        val added = repository.addAll(listOf("AAA111BBB", "CCC222DDD"), "まとめ登録")
+
+        assertEquals(2, added.size)
+        assertNotEquals(added[0].id, added[1].id)
+        assertEquals(listOf("AAA111BBB", "CCC222DDD"), repository.getVouchers().map { it.code9 })
+        assertEquals(listOf("まとめ登録", "まとめ登録"), repository.getVouchers().map { it.memo })
+        assertEquals(2, dao.rows.value.size)
+        assertNotEquals("AAA111BBB", dao.rows.value[0].encryptedCode9)
+        assertNotEquals("CCC222DDD", dao.rows.value[1].encryptedCode9)
+    }
+
+    @Test
     fun `exports nothing for unreadable vouchers`() = runTest {
         val dao = FakeDao()
         VoucherRepositoryImpl(dao, newCipher()).add("ABC123XYZ", "")

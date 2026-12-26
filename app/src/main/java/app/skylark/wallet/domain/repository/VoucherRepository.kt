@@ -14,6 +14,7 @@ interface VoucherRepository {
     /** 復号した9桁で重複を探す。 */
     suspend fun findByCode(code9: String): Voucher?
     suspend fun add(code9: String, memo: String): Voucher
+    suspend fun addAll(codes: List<String>, memo: String): List<Voucher>
     suspend fun saveResult(id: String, result: VoucherResult, html: String)
     suspend fun markError(id: String, message: String)
     suspend fun updateMemo(id: String, memo: String)

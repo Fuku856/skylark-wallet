@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.window.SecureFlagPolicy
 
 /**
  * 入力欄があり、開くと同時にキーボードを出すボトムシート。
@@ -28,6 +30,8 @@ import androidx.compose.ui.layout.layout
 fun KeyboardBottomSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState,
+    /** true ならシートのウィンドウに FLAG_SECURE を付け、画面の内容が写らないようにする。 */
+    secure: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -35,6 +39,9 @@ fun KeyboardBottomSheet(
         sheetState = sheetState,
         modifier = Modifier.liftAboveKeyboard(),
         contentWindowInsets = { sheetInsets() },
+        properties = ModalBottomSheetProperties(
+            securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
+        ),
         content = content,
     )
 }

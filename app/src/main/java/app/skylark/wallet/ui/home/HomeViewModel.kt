@@ -30,6 +30,10 @@ class HomeViewModel @Inject constructor(
         val used: List<Voucher> = emptyList(),
         /** 未使用・期限内の券の合計残高。 */
         val total: Int = 0,
+        /** 30日以内に失効する未使用・期限内の券の合計残高。 */
+        val expiringSoonTotal: Int = 0,
+        /** 30日以内に失効する未使用・期限内の券の枚数。 */
+        val expiringSoonCount: Int = 0,
         val lastUpdatedAt: Long? = null,
         val now: Long = System.currentTimeMillis(),
         /** 復号できず表示できない券の数。 */
@@ -42,11 +46,14 @@ class HomeViewModel @Inject constructor(
         .combine(repository.observeUnreadableCount()) { vouchers, unreadable ->
             val now = System.currentTimeMillis()
             val sections = VoucherSections.of(vouchers)
+            val expiringSoon = vouchers.filter { it.countsToTotal(now) && it.isExpiringSoon(now) }
             UiState(
                 loading = false,
                 active = sections.active,
                 used = sections.used,
                 total = vouchers.filter { it.countsToTotal(now) }.sumOf { it.balance ?: 0 },
+                expiringSoonTotal = expiringSoon.sumOf { it.balance ?: 0 },
+                expiringSoonCount = expiringSoon.size,
                 lastUpdatedAt = vouchers.mapNotNull { it.lastUpdatedAt }.maxOrNull(),
                 now = now,
                 unreadable = unreadable,

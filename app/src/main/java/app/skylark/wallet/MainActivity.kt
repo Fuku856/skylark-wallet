@@ -1,5 +1,6 @@
 package app.skylark.wallet
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -20,8 +21,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.skylark.wallet.data.local.prefs.SettingsRepository
 import app.skylark.wallet.diagnostics.DebugLog
+import app.skylark.wallet.domain.model.CodeExtractor
 import app.skylark.wallet.domain.model.ThemeMode
 import app.skylark.wallet.ui.SkylarkRoot
+import app.skylark.wallet.ui.home.BatchImportViewModel
 import app.skylark.wallet.ui.lookup.RefreshViewModel
 import app.skylark.wallet.ui.lock.BiometricAuth
 import app.skylark.wallet.ui.lock.LockScreen
@@ -48,11 +51,16 @@ class MainActivity : FragmentActivity() {
      */
     private var canAuthenticate by mutableStateOf(true)
 
+    private val batchImportViewModel: BatchImportViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycle.addObserver(LifecycleEventObserver { _, event -> DebugLog.log("app", "activity $event") })
         // Activity が作り直されると、表示中だった認証ダイアログの結果は届かなくなる
         lockViewModel.authenticating = false
+        if (savedInstanceState == null) {
+            handleSharedIntent(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -79,10 +87,21 @@ class MainActivity : FragmentActivity() {
                     current.biometricLock && canAuthenticate && !lockViewModel.unlocked ->
                         // アプリ内の認証の途中でロックした場合は、その結果を待つ（成功すればロックも解除される）
                         LockScreen(onUnlock = ::authenticate, authenticating = lockViewModel.authenticating)
-                    else -> SkylarkRoot(settings = current, refreshViewModel = refreshViewModel)
+                    else -> SkylarkRoot(
+                        settings = current,
+                        refreshViewModel = refreshViewModel,
+                        sharedText = batchImportViewModel.sharedText,
+                        onConsumeSharedText = { batchImportViewModel.sharedText = null },
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedIntent(intent)
     }
 
     override fun onStart() {
@@ -97,6 +116,24 @@ class MainActivity : FragmentActivity() {
             lockViewModel.unlocked = false
             refreshViewModel.cancel()
         }
+    }
+
+    private fun handleSharedIntent(intent: Intent?) {
+        val text = extractSharedText(intent) ?: return
+        DebugLog.log("share", "received")
+        batchImportViewModel.sharedText = text
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        // 「最近使ったアプリ」から開き直すと、処理済みの共有の Intent がもう一度渡される
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        if (intent.type?.startsWith("text/") != true) return null
+        // 装飾付きテキスト（Spanned など）で渡されることもあるので CharSequence で受け取る
+        return intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            ?.toString()
+            ?.take(CodeExtractor.MAX_INPUT_LENGTH)
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun authenticate() {

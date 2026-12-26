@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -89,10 +91,14 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     onRefreshOne: (voucherId: String) -> Unit,
     onRefreshAll: () -> Unit,
+    /** 照会を始められなければ（別の照会中など）false を返す。 */
+    onRefreshVouchers: (voucherIds: List<String>) -> Boolean,
     onOpenBarcode: (voucherId: String?) -> Unit,
     onOpenSettings: () -> Unit,
     debugLogEnabled: Boolean,
     onToggleDebugLog: (Boolean) -> Unit,
+    sharedText: String? = null,
+    onConsumeSharedText: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -107,6 +113,38 @@ fun HomeScreen(
     // MainActivity は FragmentActivity なので必ずキャストできる
     val activity = LocalActivity.current as FragmentActivity
     val scope = rememberCoroutineScope()
+    val batchImport: BatchImportViewModel = hiltViewModel(viewModelStoreOwner = activity)
+    val openBatchFromText: suspend (String, String) -> Unit = { rawText, memo ->
+        val preview = batchImport.open(rawText, memo)
+        if (preview.candidates.isNotEmpty()) {
+            // 追加シートを開いたまま共有されたときに、シートが重ならないようにする
+            showAdd = false
+        } else {
+            val message = if (preview.duplicateCount > 0) {
+                resources.getString(R.string.share_all_duplicates, preview.duplicateCount)
+            } else {
+                resources.getString(R.string.share_no_codes)
+            }
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
+    LaunchedEffect(sharedText) {
+        val text = sharedText ?: return@LaunchedEffect
+        // 抽出の途中で画面が作り直されてもやり直せるよう、終わってから消費済みにする
+        openBatchFromText(text, "")
+        onConsumeSharedText()
+    }
+    LaunchedEffect(batchImport) {
+        batchImport.registered.collect { result ->
+            val count = result.voucherIds.size
+            val message = when {
+                count == 0 -> resources.getString(R.string.share_all_duplicates, result.skippedDuplicate)
+                result.startRefresh && onRefreshVouchers(result.voucherIds) -> null
+                else -> resources.getString(R.string.batch_add_registered_only, count)
+            }
+            if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
     val reveal: CodeRevealViewModel = viewModel(viewModelStoreOwner = activity)
     // アプリを離れたら閉じる（見るたびに認証する）
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { reveal.voucherId = null }
@@ -226,6 +264,20 @@ fun HomeScreen(
                 showAdd = false
                 onRefreshOne(id)
             },
+            onOpenBatch = { rawText, memo ->
+                showAdd = false
+                scope.launch { openBatchFromText(rawText, memo) }
+            },
+        )
+    }
+
+    batchImport.preview?.let { preview ->
+        BatchAddSheet(
+            preview = preview,
+            onSelectionChange = batchImport::select,
+            onDismiss = batchImport::close,
+            onMemoChange = batchImport::updateMemo,
+            onRegister = batchImport::register,
         )
     }
 
@@ -309,7 +361,14 @@ private fun VoucherList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "hero") { HeroHeader(if (revealed) state.total else 0, state.lastUpdatedAt) }
+        item(key = "hero") {
+            HeroHeader(
+                total = if (revealed) state.total else 0,
+                lastUpdatedAt = state.lastUpdatedAt,
+                expiringSoonTotal = state.expiringSoonTotal,
+                expiringSoonCount = state.expiringSoonCount,
+            )
+        }
 
         if (state.unreadable > 0) {
             item(key = "unreadable") { UnreadableNotice(state.unreadable, onDeleteUnreadable) }
@@ -384,7 +443,12 @@ private fun VoucherList(
 }
 
 @Composable
-private fun HeroHeader(total: Int, lastUpdatedAt: Long?) {
+private fun HeroHeader(
+    total: Int,
+    lastUpdatedAt: Long?,
+    expiringSoonTotal: Int,
+    expiringSoonCount: Int,
+) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -403,6 +467,34 @@ private fun HeroHeader(total: Int, lastUpdatedAt: Long?) {
                     ?: stringResource(R.string.hero_not_updated),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (expiringSoonTotal > 0) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = CircleShape,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.hero_expiring_soon,
+                                Format.yen(expiringSoonTotal),
+                                expiringSoonCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
         }
     }
 }
