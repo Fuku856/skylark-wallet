@@ -58,12 +58,52 @@ class CodeExtractorTest {
     }
 
     @Test
-    fun `caps extracted results at max limit`() {
+    fun `returns every code without a limit`() {
         val uniqueInput = (0..119).joinToString("\n") { index ->
             val n = "%09d".format(index)
             "${n.substring(0, 3)}-${n.substring(3, 6)}-${n.substring(6, 9)}"
         }
-        assertEquals(CodeExtractor.MAX_RESULTS, CodeExtractor.extract(uniqueInput).size)
+        assertEquals(120, CodeExtractor.extract(uniqueInput).size)
+    }
+
+    @Test
+    fun `ignores three letter words without digits`() {
+        assertTrue(CodeExtractor.extract("How are you").isEmpty())
+        assertTrue(CodeExtractor.extract("the-new-app").isEmpty())
+    }
+
+    @Test
+    fun `finds spaced codes next to three letter words`() {
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("the ABC 123 XYZ"))
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("ABC 123 XYZ for you"))
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("the new ABC 123 XYZ for"))
+        assertEquals(
+            listOf("ABC123XYZ", "DEF456UVW"),
+            CodeExtractor.extract("ABC 123 XYZ and DEF 456 UVW"),
+        )
+    }
+
+    @Test
+    fun `splits consecutive spaced codes on one line`() {
+        assertEquals(
+            listOf("aB1cD2eF3", "GHI456JKL"),
+            CodeExtractor.extract("aB1 cD2 eF3 GHI 456 JKL"),
+        )
+    }
+
+    @Test
+    fun `extracts codes right after a long vowel mark`() {
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("クーポンナンバーABC-123-XYZ"))
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("ナンバーABC123XYZ"))
+        assertEquals(listOf("ABC123XYZ"), CodeExtractor.extract("ナンバーABC 123 XYZ"))
+    }
+
+    @Test
+    fun `keeps codes that follow a url without a space`() {
+        val expected = listOf("ABC123XYZ")
+        assertEquals(expected, CodeExtractor.extract("詳細（https://example.com/foo）ABC-123-XYZ"))
+        assertEquals(expected, CodeExtractor.extract("https://www.skylarkyutaiken.com/ご優待番号:ABC-123-XYZ"))
+        assertEquals(expected, CodeExtractor.extract("https://example.com/foo：ABC-123-XYZ"))
     }
 
     @Test

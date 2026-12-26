@@ -2,13 +2,11 @@ package app.skylark.wallet.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.skylark.wallet.domain.model.CodeExtractor
 import app.skylark.wallet.domain.model.Voucher
 import app.skylark.wallet.domain.model.VoucherSections
 import app.skylark.wallet.domain.repository.VoucherRepository
 import app.skylark.wallet.domain.usecase.DeleteVoucherUseCase
 import app.skylark.wallet.domain.usecase.RegisterVoucherUseCase
-import app.skylark.wallet.domain.usecase.RegisterVouchersUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,14 +19,8 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val repository: VoucherRepository,
     private val registerVoucher: RegisterVoucherUseCase,
-    private val registerVouchers: RegisterVouchersUseCase,
     private val deleteVoucher: DeleteVoucherUseCase,
 ) : ViewModel() {
-
-    data class BatchPreview(
-        val candidates: List<String>,
-        val duplicateCount: Int,
-    )
 
     data class UiState(
         val loading: Boolean = true,
@@ -71,18 +63,6 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     suspend fun register(code: String, memo: String): RegisterVoucherUseCase.Result = registerVoucher(code, memo)
-
-    suspend fun prepareBatchImport(rawText: String): BatchPreview {
-        val extracted = CodeExtractor.extract(rawText)
-        val classified = registerVouchers.classify(extracted)
-        return BatchPreview(
-            candidates = classified.candidates,
-            duplicateCount = classified.duplicateCount,
-        )
-    }
-
-    suspend fun registerBatch(codes: List<String>, memo: String): RegisterVouchersUseCase.BatchResult =
-        registerVouchers(codes, memo)
 
     fun updateMemo(id: String, memo: String) {
         viewModelScope.launch { repository.updateMemo(id, memo) }

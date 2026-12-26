@@ -127,14 +127,15 @@ class RefreshViewModel @Inject constructor(
         }
     }
 
-    /** 指定した ID の券を順番に照会する（一括登録直後の新規分など）。 */
-    fun refreshVouchers(voucherIds: List<String>) {
-        if (isBusy || voucherIds.isEmpty()) return
+    /** 指定した ID の券を順番に照会する（一括登録直後の新規分など）。別の照会中などで始められなければ false。 */
+    fun refreshVouchers(voucherIds: List<String>): Boolean {
+        if (isBusy || voucherIds.isEmpty()) return false
         starting = viewModelScope.launch {
             val targets = voucherIds.mapNotNull { voucherRepository.getVoucher(it) }
             if (targets.isEmpty()) return@launch
             begin(if (targets.size == 1) Mode.Single else Mode.Batch, targets, 0)
         }
+        return true
     }
 
     /** 使用済み・期限切れを除いた券を期限の近い順に1枚ずつ照会する。 */

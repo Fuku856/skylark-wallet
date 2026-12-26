@@ -3,15 +3,20 @@ package app.skylark.wallet.ui.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -22,12 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,45 +34,37 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.skylark.wallet.R
 import app.skylark.wallet.domain.model.MemoNormalizer
-import app.skylark.wallet.domain.usecase.RegisterVouchersUseCase
 import app.skylark.wallet.ui.common.Format
 import app.skylark.wallet.ui.common.KeyboardBottomSheet
-import kotlinx.coroutines.launch
 
 /**
  * テキスト共有・複数貼り付けから抽出したご優待番号を確認し、一括登録するシート。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BatchAddSheet(
-    preview: HomeViewModel.BatchPreview,
+    preview: BatchImportViewModel.Preview,
+    onSelectionChange: (Set<String>) -> Unit,
     onDismiss: () -> Unit,
-    onRegister: suspend (codes: List<String>, memo: String) -> RegisterVouchersUseCase.BatchResult,
-    onRegistered: (voucherIds: List<String>, startRefresh: Boolean) -> Unit,
+    onMemoChange: (String) -> Unit,
+    onRegister: (startRefresh: Boolean) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var selected by remember(preview) { mutableStateOf(preview.candidates.toSet()) }
-    var memo by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    val selected = preview.selected
+    val busy = preview.registering
 
     val allSelected = selected.size == preview.candidates.size && preview.candidates.isNotEmpty()
     val canSubmit = selected.isNotEmpty() && !busy
 
-    fun submit(startRefresh: Boolean) {
-        if (!canSubmit) return
-        val ordered = preview.candidates.filter { it in selected }
-        busy = true
-        scope.launch {
-            val result = onRegister(ordered, memo)
-            busy = false
-            onRegistered(result.registered.map { it.id }, startRefresh)
-        }
-    }
-
-    KeyboardBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // 番号を全桁で並べるので、スクリーンショットや「最近使ったアプリ」に写らないようにする
+    KeyboardBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, secure = true) {
+        // キーボードを出している間は一覧を縮め、メモ欄とボタンが隠れないようにする
+        val listMaxHeight = if (WindowInsets.isImeVisible) 96.dp else 240.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // 横向きなど高さが足りない画面でもボタンまで届くようにする
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -91,6 +82,13 @@ fun BatchAddSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (preview.omittedCount > 0) {
+                Text(
+                    stringResource(R.string.batch_add_omitted_notice, preview.candidates.size, preview.omittedCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -103,7 +101,7 @@ fun BatchAddSheet(
                 )
                 TextButton(
                     onClick = {
-                        selected = if (allSelected) emptySet() else preview.candidates.toSet()
+                        onSelectionChange(if (allSelected) emptySet() else preview.candidates.toSet())
                     },
                     enabled = !busy,
                 ) {
@@ -119,13 +117,13 @@ fun BatchAddSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp),
+                    .heightIn(max = listMaxHeight),
             ) {
                 items(preview.candidates, key = { it }) { code ->
                     val checked = code in selected
                     val toggle = {
                         if (!busy) {
-                            selected = if (checked) selected - code else selected + code
+                            onSelectionChange(if (checked) selected - code else selected + code)
                         }
                     }
                     Row(
@@ -147,13 +145,21 @@ fun BatchAddSheet(
             HorizontalDivider()
 
             OutlinedTextField(
-                value = memo,
-                onValueChange = { memo = MemoNormalizer.sanitizeInput(it) },
+                value = preview.memo,
+                onValueChange = { onMemoChange(MemoNormalizer.sanitizeInput(it)) },
                 label = { Text(stringResource(R.string.batch_add_memo_label)) },
                 singleLine = true,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (preview.failed) {
+                Text(
+                    stringResource(R.string.batch_add_error_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -163,10 +169,10 @@ fun BatchAddSheet(
                 TextButton(onClick = onDismiss, enabled = !busy) {
                     Text(stringResource(R.string.cancel))
                 }
-                OutlinedButton(onClick = { submit(startRefresh = false) }, enabled = canSubmit) {
+                OutlinedButton(onClick = { onRegister(false) }, enabled = canSubmit) {
                     Text(stringResource(R.string.batch_add_register_only))
                 }
-                Button(onClick = { submit(startRefresh = true) }, enabled = canSubmit) {
+                Button(onClick = { onRegister(true) }, enabled = canSubmit) {
                     Text(stringResource(R.string.batch_add_register_and_refresh, selected.size))
                 }
             }

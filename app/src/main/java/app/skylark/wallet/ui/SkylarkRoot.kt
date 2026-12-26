@@ -148,9 +148,8 @@ fun SkylarkRoot(
     LaunchedEffect(sharedText, navController) {
         if (sharedText == null) return@LaunchedEffect
         val route = navController.currentDestination?.route ?: return@LaunchedEffect
-        if (route != Routes.TERMS && route != Routes.TERMS_WEB && route != Routes.HOME) {
-            navController.popBackStack(Routes.HOME, inclusive = false)
-        }
+        // 初回の規約確認中は HOME がまだ無いので何も起きず、確認後に HOME が開いたときに処理される
+        if (route != Routes.HOME) navController.popBackStack(Routes.HOME, inclusive = false)
     }
 
     // 照会中は WebView の画面を NavHost の上に重ねる

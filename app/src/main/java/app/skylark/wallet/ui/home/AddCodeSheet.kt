@@ -39,11 +39,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.skylark.wallet.R
+import app.skylark.wallet.diagnostics.DebugLog
 import app.skylark.wallet.domain.model.CodeExtractor
 import app.skylark.wallet.domain.model.CodeNormalizer
 import app.skylark.wallet.domain.model.MemoNormalizer
 import app.skylark.wallet.domain.usecase.RegisterVoucherUseCase
 import app.skylark.wallet.ui.common.KeyboardBottomSheet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -54,7 +56,7 @@ fun AddCodeSheet(
     onDismiss: () -> Unit,
     onRegister: suspend (code: String, memo: String) -> RegisterVoucherUseCase.Result,
     onRegistered: (voucherId: String) -> Unit,
-    onOpenBatch: (rawText: String) -> Unit,
+    onOpenBatch: (rawText: String, memo: String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -70,10 +72,17 @@ fun AddCodeSheet(
         if (!ready) return
         busy = true
         scope.launch {
-            when (val result = onRegister(code, memo)) {
-                is RegisterVoucherUseCase.Result.Registered -> onRegistered(result.voucher.id)
-                is RegisterVoucherUseCase.Result.Duplicate -> error = R.string.add_error_duplicate
-                RegisterVoucherUseCase.Result.InvalidFormat -> error = R.string.add_error_format
+            try {
+                when (val result = onRegister(code, memo)) {
+                    is RegisterVoucherUseCase.Result.Registered -> onRegistered(result.voucher.id)
+                    is RegisterVoucherUseCase.Result.Duplicate -> error = R.string.add_error_duplicate
+                    RegisterVoucherUseCase.Result.InvalidFormat -> error = R.string.add_error_format
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.error("voucher", "register failed", e)
+                error = R.string.add_error_failed
             }
             busy = false
         }
@@ -84,7 +93,7 @@ fun AddCodeSheet(
             val extracted = CodeExtractor.extract(raw)
             when {
                 extracted.size >= 2 -> {
-                    onOpenBatch(raw)
+                    onOpenBatch(raw, memo)
                     return
                 }
                 extracted.size == 1 -> {

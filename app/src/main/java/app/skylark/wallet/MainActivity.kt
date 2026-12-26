@@ -21,8 +21,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.skylark.wallet.data.local.prefs.SettingsRepository
 import app.skylark.wallet.diagnostics.DebugLog
+import app.skylark.wallet.domain.model.CodeExtractor
 import app.skylark.wallet.domain.model.ThemeMode
 import app.skylark.wallet.ui.SkylarkRoot
+import app.skylark.wallet.ui.home.BatchImportViewModel
 import app.skylark.wallet.ui.lookup.RefreshViewModel
 import app.skylark.wallet.ui.lock.BiometricAuth
 import app.skylark.wallet.ui.lock.LockScreen
@@ -48,7 +50,8 @@ class MainActivity : FragmentActivity() {
      * 解除も設定変更もできなくなるため、その間はロックしない（設定画面でもロックは無効として表示している）。
      */
     private var canAuthenticate by mutableStateOf(true)
-    private var pendingSharedText by mutableStateOf<String?>(null)
+
+    private val batchImportViewModel: BatchImportViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,8 +90,8 @@ class MainActivity : FragmentActivity() {
                     else -> SkylarkRoot(
                         settings = current,
                         refreshViewModel = refreshViewModel,
-                        sharedText = pendingSharedText,
-                        onConsumeSharedText = { pendingSharedText = null },
+                        sharedText = batchImportViewModel.sharedText,
+                        onConsumeSharedText = { batchImportViewModel.sharedText = null },
                     )
                 }
             }
@@ -118,13 +121,19 @@ class MainActivity : FragmentActivity() {
     private fun handleSharedIntent(intent: Intent?) {
         val text = extractSharedText(intent) ?: return
         DebugLog.log("share", "received")
-        pendingSharedText = text
+        batchImportViewModel.sharedText = text
     }
 
     private fun extractSharedText(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_SEND) return null
+        // 「最近使ったアプリ」から開き直すと、処理済みの共有の Intent がもう一度渡される
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         if (intent.type?.startsWith("text/") != true) return null
-        return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        // 装飾付きテキスト（Spanned など）で渡されることもあるので CharSequence で受け取る
+        return intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            ?.toString()
+            ?.take(CodeExtractor.MAX_INPUT_LENGTH)
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun authenticate() {

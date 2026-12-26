@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -92,7 +91,8 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     onRefreshOne: (voucherId: String) -> Unit,
     onRefreshAll: () -> Unit,
-    onRefreshVouchers: (voucherIds: List<String>) -> Unit,
+    /** 照会を始められなければ（別の照会中など）false を返す。 */
+    onRefreshVouchers: (voucherIds: List<String>) -> Boolean,
     onOpenBarcode: (voucherId: String?) -> Unit,
     onOpenSettings: () -> Unit,
     debugLogEnabled: Boolean,
@@ -103,7 +103,6 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
-    var batchPreview by remember { mutableStateOf<HomeViewModel.BatchPreview?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingUnreadable by rememberSaveable { mutableStateOf(false) }
@@ -114,23 +113,37 @@ fun HomeScreen(
     // MainActivity は FragmentActivity なので必ずキャストできる
     val activity = LocalActivity.current as FragmentActivity
     val scope = rememberCoroutineScope()
-    val openBatchFromText: (String) -> Unit = { rawText ->
-        scope.launch {
-            val preview = viewModel.prepareBatchImport(rawText)
-            when {
-                preview.candidates.isNotEmpty() -> batchPreview = preview
-                preview.duplicateCount > 0 ->
-                    snackbarHostState.showSnackbar(
-                        resources.getString(R.string.share_all_duplicates, preview.duplicateCount),
-                    )
-                else -> snackbarHostState.showSnackbar(resources.getString(R.string.share_no_codes))
+    val batchImport: BatchImportViewModel = hiltViewModel(viewModelStoreOwner = activity)
+    val openBatchFromText: suspend (String, String) -> Unit = { rawText, memo ->
+        val preview = batchImport.open(rawText, memo)
+        if (preview.candidates.isNotEmpty()) {
+            // 追加シートを開いたまま共有されたときに、シートが重ならないようにする
+            showAdd = false
+        } else {
+            val message = if (preview.duplicateCount > 0) {
+                resources.getString(R.string.share_all_duplicates, preview.duplicateCount)
+            } else {
+                resources.getString(R.string.share_no_codes)
             }
+            scope.launch { snackbarHostState.showSnackbar(message) }
         }
     }
     LaunchedEffect(sharedText) {
         val text = sharedText ?: return@LaunchedEffect
+        // 抽出の途中で画面が作り直されてもやり直せるよう、終わってから消費済みにする
+        openBatchFromText(text, "")
         onConsumeSharedText()
-        openBatchFromText(text)
+    }
+    LaunchedEffect(batchImport) {
+        batchImport.registered.collect { result ->
+            val count = result.voucherIds.size
+            val message = when {
+                count == 0 -> resources.getString(R.string.share_all_duplicates, result.skippedDuplicate)
+                result.startRefresh && onRefreshVouchers(result.voucherIds) -> null
+                else -> resources.getString(R.string.batch_add_registered_only, count)
+            }
+            if (message != null) scope.launch { snackbarHostState.showSnackbar(message) }
+        }
     }
     val reveal: CodeRevealViewModel = viewModel(viewModelStoreOwner = activity)
     // アプリを離れたら閉じる（見るたびに認証する）
@@ -251,32 +264,20 @@ fun HomeScreen(
                 showAdd = false
                 onRefreshOne(id)
             },
-            onOpenBatch = { rawText ->
+            onOpenBatch = { rawText, memo ->
                 showAdd = false
-                openBatchFromText(rawText)
+                scope.launch { openBatchFromText(rawText, memo) }
             },
         )
     }
 
-    batchPreview?.let { preview ->
+    batchImport.preview?.let { preview ->
         BatchAddSheet(
             preview = preview,
-            onDismiss = { batchPreview = null },
-            onRegister = viewModel::registerBatch,
-            onRegistered = { ids, startRefresh ->
-                batchPreview = null
-                if (ids.isNotEmpty()) {
-                    if (startRefresh) {
-                        onRefreshVouchers(ids)
-                    } else {
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                resources.getString(R.string.batch_add_registered_only, ids.size),
-                            )
-                        }
-                    }
-                }
-            },
+            onSelectionChange = batchImport::select,
+            onDismiss = batchImport::close,
+            onMemoChange = batchImport::updateMemo,
+            onRegister = batchImport::register,
         )
     }
 
