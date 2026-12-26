@@ -58,8 +58,8 @@ class VoucherSectionsTest {
 
     @Test
     fun `balance order does not affect barcode opened from a voucher`() {
-        assertEquals(listOf("expired", "soon", "later"), barcodeIds("soon", BarcodeOrder.BALANCE))
-        assertEquals(listOf("usedNew", "usedOld"), barcodeIds("usedNew", BarcodeOrder.BALANCE))
+        assertEquals(listOf("soon"), barcodeIds("soon", BarcodeOrder.BALANCE))
+        assertEquals(listOf("usedNew"), barcodeIds("usedNew", BarcodeOrder.BALANCE))
     }
 
     @Test
@@ -79,13 +79,18 @@ class VoucherSectionsTest {
     }
 
     @Test
-    fun `barcode from used voucher shows used vouchers only`() {
-        assertEquals(listOf("usedNew", "usedOld"), sections.barcodeList("usedNew", now).map { it.id })
+    fun `barcode from used voucher shows that voucher only`() {
+        assertEquals(listOf("usedNew"), sections.barcodeList("usedNew", now).map { it.id })
     }
 
     @Test
-    fun `barcode from active voucher shows active vouchers in home order`() {
-        assertEquals(listOf("expired", "soon", "later"), sections.barcodeList("expired", now).map { it.id })
+    fun `barcode from active voucher shows that voucher only`() {
+        assertEquals(listOf("expired"), sections.barcodeList("expired", now).map { it.id })
+    }
+
+    @Test
+    fun `barcode from voucher without barcode returns empty`() {
+        assertEquals(emptyList<String>(), sections.barcodeList("usedNoBarcode", now).map { it.id })
     }
 
     @Test

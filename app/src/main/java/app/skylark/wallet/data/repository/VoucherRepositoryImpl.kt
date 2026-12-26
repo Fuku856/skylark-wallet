@@ -55,6 +55,23 @@ class VoucherRepositoryImpl @Inject constructor(
         entity.toDomain() ?: error("failed to decrypt new voucher")
     }
 
+    override suspend fun addAll(codes: List<String>, memo: String): List<Voucher> = withContext(Dispatchers.Default) {
+        if (codes.isEmpty()) return@withContext emptyList()
+        val baseTime = System.currentTimeMillis()
+        val entities = codes.mapIndexed { index, code9 ->
+            val id = UUID.randomUUID().toString()
+            VoucherEntity(
+                id = id,
+                encryptedCode9 = cipher.encrypt(code9, id),
+                memo = memo,
+                createdAt = baseTime + index,
+            )
+        }
+        dao.insertAll(entities)
+        DebugLog.log("voucher", "addAll count=${entities.size}")
+        entities.mapNotNull { it.toDomain() }
+    }
+
     override suspend fun saveResult(id: String, result: VoucherResult, html: String) = withContext(Dispatchers.Default) {
         val current = dao.getById(id) ?: return@withContext
         dao.update(

@@ -128,6 +128,7 @@ private fun BarcodePager(
     Column(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = state.vouchers.size > 1,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             pageSpacing = 12.dp,
             modifier = Modifier.weight(1f),
@@ -272,7 +273,7 @@ private fun BarcodePage(
     }
 }
 
-/** 画面輝度を MAX にする。OFF にしたときと画面を離れるときは必ずシステム設定に戻す。 */
+/** 画面輝度を MAX にし、最大輝度の間だけスリープを防止する。OFF にしたときと画面を離れるときは必ず元に戻す。 */
 @Composable
 private fun ScreenBrightness(full: Boolean) {
     val window = LocalActivity.current?.window ?: return
@@ -284,12 +285,18 @@ private fun ScreenBrightness(full: Boolean) {
                 WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
         }
+        if (full) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
     DisposableEffect(window) {
         onDispose {
             window.attributes = window.attributes.apply {
                 screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 }

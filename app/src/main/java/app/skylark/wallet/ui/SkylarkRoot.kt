@@ -69,7 +69,12 @@ private object Routes {
 }
 
 @Composable
-fun SkylarkRoot(settings: AppSettings, refreshViewModel: RefreshViewModel) {
+fun SkylarkRoot(
+    settings: AppSettings,
+    refreshViewModel: RefreshViewModel,
+    sharedText: String? = null,
+    onConsumeSharedText: () -> Unit = {},
+) {
     val navController = rememberNavController()
     DisposableEffect(navController) {
         // route は引数を埋める前のパターンなので、券の ID は含まれない
@@ -140,6 +145,14 @@ fun SkylarkRoot(settings: AppSettings, refreshViewModel: RefreshViewModel) {
     // 開始画面は最初の表示時に決める（同意後に NavHost のグラフを作り直さないため）
     val startDestination = remember { if (settings.termsPrompted) Routes.HOME else Routes.TERMS }
 
+    LaunchedEffect(sharedText, navController) {
+        if (sharedText == null) return@LaunchedEffect
+        val route = navController.currentDestination?.route ?: return@LaunchedEffect
+        if (route != Routes.TERMS && route != Routes.TERMS_WEB && route != Routes.HOME) {
+            navController.popBackStack(Routes.HOME, inclusive = false)
+        }
+    }
+
     // 照会中は WebView の画面を NavHost の上に重ねる
     Box(Modifier.fillMaxSize()) {
         NavHost(
@@ -190,10 +203,13 @@ fun SkylarkRoot(settings: AppSettings, refreshViewModel: RefreshViewModel) {
                     snackbarHostState = snackbarHostState,
                     onRefreshOne = { refreshViewModel.refreshOne(it) },
                     onRefreshAll = refreshViewModel::refreshAll,
+                    onRefreshVouchers = { refreshViewModel.refreshVouchers(it) },
                     onOpenBarcode = { navController.navigate(Routes.barcode(it)) },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     debugLogEnabled = settings.debugLog,
                     onToggleDebugLog = settingsViewModel::setDebugLog,
+                    sharedText = sharedText,
+                    onConsumeSharedText = onConsumeSharedText,
                 )
             }
             composable(

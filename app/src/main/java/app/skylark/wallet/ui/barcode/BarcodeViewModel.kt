@@ -33,7 +33,7 @@ class BarcodeViewModel @Inject constructor(
     )
 
     val state: StateFlow<UiState> = combine(repository.observeVouchers(), settingsRepository.settings) { all, settings ->
-        // 券から開いたときはホームと同じ区分・同じ順、バーコードボタンから開いたときは設定の順で並べる
+        // 券から開いたときはその1枚のみ、バーコードボタンから開いたときは設定の順で並べる
         val sorted = VoucherSections.of(all).barcodeList(initialId, System.currentTimeMillis(), settings.barcodeOrder)
         val list = openedOrder.apply(sorted)
         UiState(

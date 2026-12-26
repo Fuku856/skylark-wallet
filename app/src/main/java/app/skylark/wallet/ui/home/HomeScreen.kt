@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -51,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -89,14 +92,18 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     onRefreshOne: (voucherId: String) -> Unit,
     onRefreshAll: () -> Unit,
+    onRefreshVouchers: (voucherIds: List<String>) -> Unit,
     onOpenBarcode: (voucherId: String?) -> Unit,
     onOpenSettings: () -> Unit,
     debugLogEnabled: Boolean,
     onToggleDebugLog: (Boolean) -> Unit,
+    sharedText: String? = null,
+    onConsumeSharedText: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    var batchPreview by remember { mutableStateOf<HomeViewModel.BatchPreview?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingUnreadable by rememberSaveable { mutableStateOf(false) }
@@ -107,6 +114,24 @@ fun HomeScreen(
     // MainActivity は FragmentActivity なので必ずキャストできる
     val activity = LocalActivity.current as FragmentActivity
     val scope = rememberCoroutineScope()
+    val openBatchFromText: (String) -> Unit = { rawText ->
+        scope.launch {
+            val preview = viewModel.prepareBatchImport(rawText)
+            when {
+                preview.candidates.isNotEmpty() -> batchPreview = preview
+                preview.duplicateCount > 0 ->
+                    snackbarHostState.showSnackbar(
+                        resources.getString(R.string.share_all_duplicates, preview.duplicateCount),
+                    )
+                else -> snackbarHostState.showSnackbar(resources.getString(R.string.share_no_codes))
+            }
+        }
+    }
+    LaunchedEffect(sharedText) {
+        val text = sharedText ?: return@LaunchedEffect
+        onConsumeSharedText()
+        openBatchFromText(text)
+    }
     val reveal: CodeRevealViewModel = viewModel(viewModelStoreOwner = activity)
     // アプリを離れたら閉じる（見るたびに認証する）
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { reveal.voucherId = null }
@@ -226,6 +251,32 @@ fun HomeScreen(
                 showAdd = false
                 onRefreshOne(id)
             },
+            onOpenBatch = { rawText ->
+                showAdd = false
+                openBatchFromText(rawText)
+            },
+        )
+    }
+
+    batchPreview?.let { preview ->
+        BatchAddSheet(
+            preview = preview,
+            onDismiss = { batchPreview = null },
+            onRegister = viewModel::registerBatch,
+            onRegistered = { ids, startRefresh ->
+                batchPreview = null
+                if (ids.isNotEmpty()) {
+                    if (startRefresh) {
+                        onRefreshVouchers(ids)
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.batch_add_registered_only, ids.size),
+                            )
+                        }
+                    }
+                }
+            },
         )
     }
 
@@ -309,7 +360,14 @@ private fun VoucherList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "hero") { HeroHeader(if (revealed) state.total else 0, state.lastUpdatedAt) }
+        item(key = "hero") {
+            HeroHeader(
+                total = if (revealed) state.total else 0,
+                lastUpdatedAt = state.lastUpdatedAt,
+                expiringSoonTotal = state.expiringSoonTotal,
+                expiringSoonCount = state.expiringSoonCount,
+            )
+        }
 
         if (state.unreadable > 0) {
             item(key = "unreadable") { UnreadableNotice(state.unreadable, onDeleteUnreadable) }
@@ -384,7 +442,12 @@ private fun VoucherList(
 }
 
 @Composable
-private fun HeroHeader(total: Int, lastUpdatedAt: Long?) {
+private fun HeroHeader(
+    total: Int,
+    lastUpdatedAt: Long?,
+    expiringSoonTotal: Int,
+    expiringSoonCount: Int,
+) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -403,6 +466,34 @@ private fun HeroHeader(total: Int, lastUpdatedAt: Long?) {
                     ?: stringResource(R.string.hero_not_updated),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (expiringSoonTotal > 0) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = CircleShape,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.hero_expiring_soon,
+                                Format.yen(expiringSoonTotal),
+                                expiringSoonCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package app.skylark.wallet
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -47,12 +48,16 @@ class MainActivity : FragmentActivity() {
      * 解除も設定変更もできなくなるため、その間はロックしない（設定画面でもロックは無効として表示している）。
      */
     private var canAuthenticate by mutableStateOf(true)
+    private var pendingSharedText by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycle.addObserver(LifecycleEventObserver { _, event -> DebugLog.log("app", "activity $event") })
         // Activity が作り直されると、表示中だった認証ダイアログの結果は届かなくなる
         lockViewModel.authenticating = false
+        if (savedInstanceState == null) {
+            handleSharedIntent(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -79,10 +84,21 @@ class MainActivity : FragmentActivity() {
                     current.biometricLock && canAuthenticate && !lockViewModel.unlocked ->
                         // アプリ内の認証の途中でロックした場合は、その結果を待つ（成功すればロックも解除される）
                         LockScreen(onUnlock = ::authenticate, authenticating = lockViewModel.authenticating)
-                    else -> SkylarkRoot(settings = current, refreshViewModel = refreshViewModel)
+                    else -> SkylarkRoot(
+                        settings = current,
+                        refreshViewModel = refreshViewModel,
+                        sharedText = pendingSharedText,
+                        onConsumeSharedText = { pendingSharedText = null },
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedIntent(intent)
     }
 
     override fun onStart() {
@@ -97,6 +113,18 @@ class MainActivity : FragmentActivity() {
             lockViewModel.unlocked = false
             refreshViewModel.cancel()
         }
+    }
+
+    private fun handleSharedIntent(intent: Intent?) {
+        val text = extractSharedText(intent) ?: return
+        DebugLog.log("share", "received")
+        pendingSharedText = text
+    }
+
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        if (intent.type?.startsWith("text/") != true) return null
+        return intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
     }
 
     private fun authenticate() {
