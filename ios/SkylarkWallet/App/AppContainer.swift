@@ -13,6 +13,10 @@ public final class AppContainer {
     public let deleteVoucher: DeleteVoucherUseCase
     public let backupManager: BackupManager
     public let refreshViewModel: RefreshViewModel
+    public let lockViewModel: LockViewModel
+    public let homeViewModel: HomeViewModel
+    public let batchImportViewModel: BatchImportViewModel
+    public let toastCenter: ToastCenter
     public var startupError: String?
 
     public init() {
@@ -35,16 +39,27 @@ public final class AppContainer {
 
         let repo = VoucherRepository(database: db, cipher: cipher)
         self.voucherRepository = repo
-        self.registerVoucher = RegisterVoucherUseCase(repository: repo)
-        self.registerVouchers = RegisterVouchersUseCase(repository: repo)
+        let regOne = RegisterVoucherUseCase(repository: repo)
+        let regMany = RegisterVouchersUseCase(repository: repo)
         let saveUseCase = SaveLookupResultUseCase(repository: repo)
+        let delUseCase = DeleteVoucherUseCase(repository: repo)
+        self.registerVoucher = regOne
+        self.registerVouchers = regMany
         self.saveLookupResult = saveUseCase
-        self.deleteVoucher = DeleteVoucherUseCase(repository: repo)
+        self.deleteVoucher = delUseCase
         self.backupManager = BackupManager(repository: repo)
         self.refreshViewModel = RefreshViewModel(
             repository: repo,
             saveLookupResult: saveUseCase,
             isTermsAgreed: { settings.settings.termsAgreed }
         )
+        self.lockViewModel = LockViewModel()
+        self.homeViewModel = HomeViewModel(
+            repository: repo,
+            registerVoucher: regOne,
+            deleteVoucher: delUseCase
+        )
+        self.batchImportViewModel = BatchImportViewModel(registerVouchers: regMany)
+        self.toastCenter = ToastCenter()
     }
 }

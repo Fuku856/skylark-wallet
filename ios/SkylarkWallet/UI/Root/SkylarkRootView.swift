@@ -1,0 +1,159 @@
+import SwiftUI
+
+enum SkylarkRoute: Hashable {
+    case home
+    case settings
+    case terms
+    case termsWeb
+    case barcode(voucherId: String?)
+}
+
+/// アプリのルートナビゲーションとオーバーレイ統合（Android 版 SkylarkRoot.kt 準拠）。
+public struct SkylarkRootView: View {
+    @Bindable var container: AppContainer
+    @State private var path: [SkylarkRoute] = []
+
+    private var settings: AppSettings { container.settingsRepository.settings }
+
+    public var body: some View {
+        ZStack {
+            NavigationStack(path: $path) {
+                if settings.termsPrompted {
+                    homeScreen
+                        .navigationDestination(for: SkylarkRoute.self, destination: destinationView)
+                } else {
+                    termsScreen(isInitial: true)
+                        .navigationDestination(for: SkylarkRoute.self, destination: destinationView)
+                }
+            }
+
+            if let active = container.refreshViewModel.activeState {
+                LookupOverlayView(
+                    state: active,
+                    termsAgreed: container.refreshViewModel.termsAgreed,
+                    callbacks: LookupPageCallbacks(
+                        onInputReady: { container.refreshViewModel.onInputReady() },
+                        onSubmitting: { container.refreshViewModel.onSubmitting() },
+                        onResultPage: { html, url, cookie in
+                            container.refreshViewModel.onResultPage(html: html, url: url, cookie: cookie)
+                        },
+                        onPageProblem: { problem in
+                            container.refreshViewModel.onPageProblem(problem)
+                        }
+                    ),
+                    onSkip: { container.refreshViewModel.skip() },
+                    onCancel: { container.refreshViewModel.cancel() }
+                )
+                .secureScreen(
+                    active: true,
+                    disableScreenshotProtection: settings.disableScreenshotProtection
+                )
+            }
+
+            ToastBannerOverlay(
+                center: container.toastCenter,
+                bottomPadding: path.isEmpty && settings.termsPrompted ? 92 : 20
+            )
+        }
+        .onAppear {
+            if let error = container.startupError {
+                container.toastCenter.show(error, long: true)
+            }
+        }
+        .onChange(of: container.refreshViewModel.pendingEvents) { _, _ in
+            drainRefreshEvents()
+        }
+        .onChange(of: container.batchImportViewModel.sharedText) { _, newText in
+            guard newText != nil, settings.termsPrompted, !path.isEmpty else { return }
+            path.removeAll()
+        }
+    }
+
+    private var homeScreen: some View {
+        HomeView(
+            viewModel: container.homeViewModel,
+            batchImport: container.batchImportViewModel,
+            settingsRepository: container.settingsRepository,
+            toastCenter: container.toastCenter,
+            onRefreshOne: { container.refreshViewModel.refreshOne(voucherId: $0) },
+            onRefreshAll: { container.refreshViewModel.refreshAll() },
+            onRefreshVouchers: { container.refreshViewModel.refreshVouchers(voucherIds: $0) },
+            onOpenBarcode: { path.append(.barcode(voucherId: $0)) },
+            onOpenSettings: { path.append(.settings) }
+        )
+    }
+
+    private func termsScreen(isInitial: Bool) -> some View {
+        TermsView(
+            alreadyAgreed: settings.termsAgreed,
+            onOpenTerms: { path.append(.termsWeb) },
+            onAgree: {
+                container.settingsRepository.setTermsAgreed(true)
+                if !isInitial, !path.isEmpty {
+                    path.removeLast()
+                }
+            },
+            onDecline: {
+                container.settingsRepository.setTermsAgreed(false)
+                if !isInitial, !path.isEmpty {
+                    path.removeLast()
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func destinationView(_ route: SkylarkRoute) -> some View {
+        switch route {
+        case .home:
+            homeScreen
+        case .settings:
+            SettingsView(
+                settingsRepository: container.settingsRepository,
+                backupManager: container.backupManager,
+                lockViewModel: container.lockViewModel,
+                onOpenTerms: { path.append(.terms) }
+            )
+        case .terms:
+            termsScreen(isInitial: false)
+        case .termsWeb:
+            TermsWebView()
+        case let .barcode(voucherId):
+            BarcodeBasicView(
+                initialVoucherId: voucherId,
+                repository: container.voucherRepository,
+                order: settings.barcodeOrder,
+                disableScreenshotProtection: settings.disableScreenshotProtection
+            )
+        }
+    }
+
+    private func drainRefreshEvents() {
+        while let event = container.refreshViewModel.latestEvent {
+            switch event {
+            case let .updated(voucher, balance):
+                let name = voucher.memo.isEmpty ? "優待券" : voucher.memo
+                container.toastCenter.show("\(name) の残高を更新しました（\(Format.yen(balance))円）")
+            case let .batchFinished(succeeded, total):
+                container.toastCenter.show("\(succeeded) / \(total) 枚を更新しました")
+            case let .failed(message, detail, canRetry, batchProgress):
+                var lines = [message]
+                if let detail, !detail.isEmpty { lines.append(detail) }
+                if let bp = batchProgress {
+                    lines.append("\(bp.succeeded) / \(bp.total) 枚を更新しました")
+                }
+                container.toastCenter.show(
+                    lines.joined(separator: "\n"),
+                    actionLabel: canRetry ? "再試行" : nil,
+                    long: canRetry,
+                    action: canRetry ? { container.refreshViewModel.retry() } : nil
+                )
+            case .openOfficial:
+                container.toastCenter.show("公式画面表示は Phase 3 で追加予定です")
+            case .termsRequired:
+                path.append(.terms)
+            }
+            container.refreshViewModel.consumeEvent()
+        }
+    }
+}

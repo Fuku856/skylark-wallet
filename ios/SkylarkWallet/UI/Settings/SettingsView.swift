@@ -1,0 +1,353 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    static let skylarkBackup = UTType(exportedAs: "app.skylark.wallet.backup", conformingTo: .data)
+}
+
+private struct BackupFileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.skylarkBackup, .data] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        self.data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+private struct ExportedPasswordItem: Identifiable {
+    let id = UUID()
+    let password: String
+    let count: Int
+}
+
+/// 設定画面（Phase 2 基本版。Phase 3 で期限通知スケジューラや GitHub リンク等を仕上げる）。
+public struct SettingsView: View {
+    @Bindable var settingsRepository: SettingsRepository
+    let backupManager: BackupManager
+    @Bindable var lockViewModel: LockViewModel
+    let onOpenTerms: () -> Void
+
+    @State private var showingImporter = false
+    @State private var pendingImportUrl: URL?
+    @State private var importPassword = ""
+    @State private var showingImportPasswordPrompt = false
+    @State private var showingExportNotice = false
+    @State private var showingExporter = false
+    @State private var exportDocument = BackupFileDocument(data: Data())
+    @State private var exportFilename = BackupManager.defaultFilename()
+    @State private var pendingExportedPassword: ExportedPasswordItem?
+    @State private var displayedExportedPassword: ExportedPasswordItem?
+    @State private var backupMessage: String?
+
+    private var s: AppSettings { settingsRepository.settings }
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    public var body: some View {
+        Form {
+            Section("セキュリティ") {
+                Toggle(
+                    isOn: Binding(
+                        get: { s.biometricLock && lockViewModel.canAuthenticate },
+                        set: { enabled in handleBiometricToggle(enabled) }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("起動時にロック")
+                        Text(
+                            lockViewModel.canAuthenticate
+                                ? "生体認証またはパスコードで解除します"
+                                : "この端末では生体認証・パスコードが設定されていません"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!lockViewModel.canAuthenticate)
+            }
+
+            Section("表示") {
+                Picker("テーマ", selection: Binding(
+                    get: { s.themeMode },
+                    set: { settingsRepository.setThemeMode($0) }
+                )) {
+                    Text("システム既定").tag(ThemeMode.system)
+                    Text("ライト").tag(ThemeMode.light)
+                    Text("ダーク").tag(ThemeMode.dark)
+                }
+
+                Toggle(
+                    isOn: Binding(
+                        get: { s.autoBrightness },
+                        set: { settingsRepository.setAutoBrightness($0) }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("バーコード表示時に明るさを最大にする")
+                        Text("バーコード表示時に自動で最大輝度にします")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Picker("バーコードの表示順", selection: Binding(
+                    get: { s.barcodeOrder },
+                    set: { settingsRepository.setBarcodeOrder($0) }
+                )) {
+                    Text("期限が近い順").tag(BarcodeOrder.expiry)
+                    Text("残高が少ない順").tag(BarcodeOrder.balance)
+                }
+            }
+
+            Section("バックアップ") {
+                Button {
+                    showingExportNotice = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("バックアップを作成")
+                        Text("機種変更のために、優待券を暗号化したファイルに保存します")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .foregroundStyle(.primary)
+
+                Button {
+                    showingImporter = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("バックアップから復元")
+                        Text("「バックアップを作成」で保存したファイルから優待券を読み込みます")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+
+            Section("情報") {
+                Button(action: onOpenTerms) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("サイトの利用規約")
+                                .foregroundStyle(.primary)
+                            Text(s.termsAgreed ? "同意済み" : "未同意（照会できません）")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("データの保存")
+                    Text("ご優待番号・バーコード番号・照会結果は Keychain で保護した鍵（AES-256-GCM）で暗号化して保存します。データは端末の外に出ません。機種変更のときは「バックアップを作成」で新しい端末に移せます。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                VStack(spacing: 4) {
+                    Text("Skylark Wallet")
+                        .font(.footnote.weight(.semibold))
+                    Text("v\(appVersion)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Copyright (c) 2026 Fuku856")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle("設定")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            lockViewModel.refreshCapability()
+        }
+        .alert("バックアップを作成", isPresented: $showingExportNotice) {
+            Button("保存先を選ぶ") {
+                Task { await prepareExport() }
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("優待券（ご優待番号・バーコード番号・残高・照会結果・メモ）を、1つのファイルに暗号化して保存します。\n\n保存が終わると、ファイルを開くためのパスワードを1度だけ表示します。")
+        }
+        .fileExporter(
+            isPresented: $showingExporter,
+            document: exportDocument,
+            contentType: .skylarkBackup,
+            defaultFilename: exportFilename
+        ) { result in
+            exportDocument = BackupFileDocument(data: Data())
+            switch result {
+            case .success:
+                displayedExportedPassword = pendingExportedPassword
+                pendingExportedPassword = nil
+            case let .failure(error):
+                pendingExportedPassword = nil
+                backupMessage = "ファイルを書き出せませんでした: \(error.localizedDescription)"
+            }
+        }
+        .fileImporter(
+            isPresented: $showingImporter,
+            allowedContentTypes: [.skylarkBackup, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case let .success(urls):
+                if let url = urls.first {
+                    pendingImportUrl = url
+                    importPassword = ""
+                    showingImportPasswordPrompt = true
+                }
+            case let .failure(error):
+                backupMessage = "ファイルを選択できませんでした: \(error.localizedDescription)"
+            }
+        }
+        .alert("バックアップのパスワードを入力", isPresented: $showingImportPasswordPrompt) {
+            TextField("XXXX-XXXX-XXXX-XXXX-XXXX", text: $importPassword)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("復元") {
+                let password = importPassword
+                importPassword = ""
+                Task { await performImport(password: password) }
+            }
+            Button("キャンセル", role: .cancel) {
+                importPassword = ""
+                pendingImportUrl = nil
+            }
+        } message: {
+            Text("バックアップを作成したときに表示されたパスワードを入力してください。ハイフンや空白、大文字・小文字は区別しません。")
+        }
+        .sheet(item: $displayedExportedPassword) { item in
+            NavigationStack {
+                VStack(spacing: 20) {
+                    Text("\(item.count) 枚の優待券を保存しました。\n復元するときに次のパスワードが必要です。")
+                        .font(.body)
+                        .multilineTextAlignment(.center)
+                    Text(item.password)
+                        .font(.title3.monospaced().bold())
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                    Text("パスワードはこの画面でしか表示できません。紙に書き留め、ファイルとは別に保管してください。移行が終わったら、ファイルとメモは削除・処分してください。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("パスワードを書き留めました") {
+                        displayedExportedPassword = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(SkylarkColors.primary)
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(24)
+                .navigationTitle("パスワードを控えてください")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .interactiveDismissDisabled()
+            .secureScreen(
+                active: true,
+                disableScreenshotProtection: s.disableScreenshotProtection
+            )
+        }
+        .alert("バックアップ", isPresented: Binding(
+            get: { backupMessage != nil },
+            set: { if !$0 { backupMessage = nil } }
+        )) {
+            Button("閉じる") { backupMessage = nil }
+        } message: {
+            Text(backupMessage ?? "")
+        }
+    }
+
+    private func handleBiometricToggle(_ enabled: Bool) {
+        if !enabled {
+            settingsRepository.setBiometricLock(false)
+            return
+        }
+        Task {
+            lockViewModel.authenticating = true
+            let result = await BiometricAuth.authenticate(reason: "ロックを解除できることを確かめるため、認証してください")
+            lockViewModel.authenticating = false
+            switch result {
+            case .success:
+                lockViewModel.unlocked = true
+                settingsRepository.setBiometricLock(true)
+            case .failure(.cancelled):
+                break
+            case let .failure(.unavailable(message)), let .failure(.failed(message)):
+                backupMessage = message
+            }
+        }
+    }
+
+    private func prepareExport() async {
+        lockViewModel.authenticating = true
+        let authResult = await BiometricAuth.authenticate(reason: "本人確認のため認証してください")
+        lockViewModel.authenticating = false
+        switch authResult {
+        case .success:
+            break
+        case .failure(.cancelled):
+            return
+        case let .failure(.unavailable(message)), let .failure(.failed(message)):
+            backupMessage = message
+            return
+        }
+
+        do {
+            let exported = try await backupManager.createExportData()
+            exportDocument = BackupFileDocument(data: exported.data)
+            exportFilename = BackupManager.defaultFilename()
+            pendingExportedPassword = ExportedPasswordItem(password: exported.password, count: exported.count)
+            showingExporter = true
+        } catch {
+            backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+        }
+    }
+
+    private func performImport(password: String) async {
+        guard let url = pendingImportUrl else { return }
+        pendingImportUrl = nil
+        do {
+            let summary = try await backupManager.importBackup(from: url, password: password)
+            var lines = ["\(summary.added) 枚の優待券を追加しました。"]
+            if summary.skippedDuplicate > 0 {
+                lines.append("登録済みの \(summary.skippedDuplicate) 枚は飛ばしました。")
+            }
+            if summary.skippedInvalid > 0 {
+                lines.append("ご優待番号が正しくない \(summary.skippedInvalid) 枚は飛ばしました。")
+            }
+            lines.append("移行が終わったら、バックアップファイルとパスワードのメモは削除・処分してください。")
+            backupMessage = lines.joined(separator: "\n")
+        } catch let error as BackupError {
+            switch error {
+            case .wrongPasswordOrCorrupted:
+                backupMessage = "パスワードが違うか、ファイルが壊れています"
+            case .notBackupFile:
+                backupMessage = "このアプリのバックアップファイルではありません。"
+            case .unsupportedVersion:
+                backupMessage = "新しいバージョンのアプリで作成されたファイルです。アプリを更新してから読み込んでください。"
+            default:
+                backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+            }
+        } catch {
+            backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+        }
+    }
+}
