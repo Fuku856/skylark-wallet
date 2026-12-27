@@ -134,31 +134,6 @@ public struct BarcodeView: View {
                 selectedId = list.first?.id
             }
         }
-        .confirmationDialog(
-            "公式画面",
-            isPresented: Binding(
-                get: { officialTarget != nil },
-                set: { if !$0 { officialTarget = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: officialTarget
-        ) { voucher in
-            Button("最新を表示（照会する）") {
-                officialTarget = nil
-                onOpenLatest(voucher.id)
-            }
-            if voucher.hasResultHtml {
-                Button("保存済みを表示") {
-                    officialTarget = nil
-                    onOpenSaved(voucher.id)
-                }
-            }
-            Button("キャンセル", role: .cancel) {
-                officialTarget = nil
-            }
-        } message: { _ in
-            Text("最新の公式画面を表示するには、認証のチェックが必要です。保存済みの画面は前回照会した時点のものです。")
-        }
     }
 
     private func barcodeCard(voucher: Voucher, fillVertical: Bool) -> some View {
@@ -267,6 +242,31 @@ public struct BarcodeView: View {
                     }
                     .skylarkGlassCircleButton(prominent: false)
                     .accessibilityLabel("公式画面で表示")
+                    .confirmationDialog(
+                        "公式画面",
+                        isPresented: Binding(
+                            get: { officialTarget != nil },
+                            set: { if !$0 { officialTarget = nil } }
+                        ),
+                        titleVisibility: .visible,
+                        presenting: officialTarget
+                    ) { target in
+                        Button("最新を表示（照会する）") {
+                            officialTarget = nil
+                            onOpenLatest(target.id)
+                        }
+                        if target.hasResultHtml {
+                            Button("保存済みを表示") {
+                                officialTarget = nil
+                                onOpenSaved(target.id)
+                            }
+                        }
+                        Button("キャンセル", role: .cancel) {
+                            officialTarget = nil
+                        }
+                    } message: { _ in
+                        Text("最新の公式画面を表示するには、認証のチェックが必要です。保存済みの画面は前回照会した時点のものです。")
+                    }
                 }
             }
         }

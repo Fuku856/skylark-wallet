@@ -137,8 +137,18 @@ public struct BatchAddSheet: View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完了") { memoFocused = false }
+                    Button {
+                        memoFocused = false
+                    } label: {
+                        Text("完了")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SkylarkColors.primary)
                 }
+                .skylarkHideGlassBackground()
             }
         }
         .presentationBackground(.ultraThinMaterial)

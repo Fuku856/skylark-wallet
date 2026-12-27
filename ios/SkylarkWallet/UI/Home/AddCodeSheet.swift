@@ -63,10 +63,11 @@ public struct AddCodeSheet: View {
                                 applyText(text, alwaysExtract: true)
                             } label: {
                                 Image(systemName: "doc.on.clipboard")
-                                    .font(.title3)
-                                    .frame(width: 44, height: 44)
+                                    .font(.body.weight(.medium))
+                                    .frame(width: 20, height: 20)
                             }
-                            .skylarkGlassButton()
+                            .skylarkGlassCircleButton()
+                            .controlSize(.small)
                             .tint(SkylarkColors.primary)
                             .accessibilityLabel("クリップボードから貼り付け")
                         }
@@ -116,8 +117,18 @@ public struct AddCodeSheet: View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完了") { focusedField = nil }
+                    Button {
+                        focusedField = nil
+                    } label: {
+                        Text("完了")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SkylarkColors.primary)
                 }
+                .skylarkHideGlassBackground()
             }
         }
         .presentationDetents([.medium, .large])

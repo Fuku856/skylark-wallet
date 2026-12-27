@@ -104,3 +104,15 @@ public extension View {
             .buttonBorderShape(.circle)
     }
 }
+
+public extension ToolbarContent {
+    /// iOS 26 の自動 Liquid Glass ツールバー背景を非表示にする（iOS 18〜25 ではそのまま）。
+    @ToolbarContentBuilder
+    func skylarkHideGlassBackground() -> some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            self.sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
+    }
+}
