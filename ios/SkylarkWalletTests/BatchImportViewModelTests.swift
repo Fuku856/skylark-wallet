@@ -62,7 +62,9 @@ final class BatchImportViewModelTests: XCTestCase {
 
         repo.shouldFailAddAll = true
         vm.register(startRefresh: true)
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "batch register failure state", {
+            vm.preview?.failed == true && vm.preview?.registering == false
+        }) else { return }
         XCTAssertEqual(vm.preview?.failed, true)
         XCTAssertEqual(vm.preview?.registering, false)
         XCTAssertEqual(vm.preview?.selected.count, 2)
@@ -70,7 +72,9 @@ final class BatchImportViewModelTests: XCTestCase {
         repo.shouldFailAddAll = false
         vm.select(["ABC123XYZ"])
         vm.register(startRefresh: false)
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "batch register completion", {
+            vm.preview == nil && !vm.registeredEvents.isEmpty
+        }) else { return }
         XCTAssertNil(vm.preview)
         let event = vm.consumeRegisteredEvent()
         XCTAssertEqual(event?.voucherIds.count, 1)

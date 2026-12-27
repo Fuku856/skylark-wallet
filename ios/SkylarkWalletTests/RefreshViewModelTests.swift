@@ -48,7 +48,7 @@ final class RefreshViewModelTests: XCTestCase {
             intervalNanoseconds: 0
         )
         vm.refreshOne(voucherId: "1")
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "termsRequired event", { vm.latestEvent == .termsRequired }) else { return }
         XCTAssertFalse(vm.isActive)
         XCTAssertEqual(vm.latestEvent, .termsRequired)
     }
@@ -64,7 +64,7 @@ final class RefreshViewModelTests: XCTestCase {
             intervalNanoseconds: 0
         )
         vm.refreshOne(voucherId: "1")
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "loadingPage phase", { vm.activeState?.phase == .loadingPage }) else { return }
         XCTAssertEqual(vm.activeState?.phase, .loadingPage)
 
         vm.onInputReady()
@@ -98,14 +98,21 @@ final class RefreshViewModelTests: XCTestCase {
             intervalNanoseconds: 200_000_000
         )
         vm.refreshAll()
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "loadingPage phase", { vm.activeState?.phase == .loadingPage }) else { return }
         vm.onInputReady()
         vm.onSubmitting()
         vm.onResultPage(html: "<html><body><p>bad</p></body></html>", url: LookupHost.inputUrl, cookie: nil)
+        XCTAssertEqual(vm.activeState?.phase, .saving)
         vm.skip()
         XCTAssertTrue(vm.isActive)
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(vm.activeState?.target.id, "1")
+        guard await waitUntil(description: "lookup finished after parse failure", { !vm.isActive }) else { return }
         XCTAssertFalse(vm.isActive)
+        if case .failed = vm.latestEvent {
+            // parseFailure で終了（skip による 2 枚目遷移ではない）
+        } else {
+            XCTFail("Expected parseFailure failed event, got \(String(describing: vm.latestEvent))")
+        }
     }
 
     func testOfficialModeQueuesBothUpdatedAndOpenOfficialEvents() async {
@@ -119,7 +126,7 @@ final class RefreshViewModelTests: XCTestCase {
             intervalNanoseconds: 0
         )
         vm.refreshOne(voucherId: "1", official: true)
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        guard await waitUntil(description: "loadingPage phase", { vm.activeState?.phase == .loadingPage }) else { return }
         vm.onInputReady()
         vm.onSubmitting()
 
@@ -130,7 +137,9 @@ final class RefreshViewModelTests: XCTestCase {
         </body></html>
         """
         vm.onResultPage(html: resultHtml, url: LookupHost.inputUrl, cookie: nil)
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        guard await waitUntil(description: "updated and openOfficial events", {
+            vm.pendingEvents.count == 2 && !vm.isActive
+        }) else { return }
 
         XCTAssertEqual(vm.pendingEvents.count, 2)
         XCTAssertEqual(vm.latestEvent, .updated(voucher: v, balance: 1500))
