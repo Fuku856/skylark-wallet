@@ -12,3 +12,9 @@
 *.keystore
 *.jks
 *.skwb
+
+# iOS / XcodeGen
+ios/*.xcodeproj/
+ios/.build/
+ios/DerivedData/
+*.xcworkspace/xcuserdata/

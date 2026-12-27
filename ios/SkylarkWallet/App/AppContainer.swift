@@ -1,0 +1,48 @@
+import Foundation
+import Observation
+
+/// アプリ全体の依存関係コンテナ。
+@MainActor
+@Observable
+public final class AppContainer {
+    public let settingsRepository: SettingsRepository
+    public let voucherRepository: VoucherRepository
+    public let registerVoucher: RegisterVoucherUseCase
+    public let registerVouchers: RegisterVouchersUseCase
+    public let saveLookupResult: SaveLookupResultUseCase
+    public let deleteVoucher: DeleteVoucherUseCase
+    public let backupManager: BackupManager
+    public let refreshViewModel: RefreshViewModel
+    public var startupError: String?
+
+    public init() {
+        let settings = SettingsRepository()
+        self.settingsRepository = settings
+
+        let db: AppDatabase
+        let cipher: any StringCipher
+        do {
+            db = try AppDatabase.openDefault()
+            cipher = try KeychainAeadCipher.createDefault()
+        } catch {
+            DebugLog.error("app", "init failed, falling back to in-memory", error: error)
+            self.startupError = "端末ストレージの初期化に失敗しました（一時メモリモードで起動中）。"
+            db = try! AppDatabase.inMemory()
+            cipher = KeychainAeadCipher(key: .init(size: .bits256))
+        }
+
+        let repo = VoucherRepository(database: db, cipher: cipher)
+        self.voucherRepository = repo
+        self.registerVoucher = RegisterVoucherUseCase(repository: repo)
+        self.registerVouchers = RegisterVouchersUseCase(repository: repo)
+        let saveUseCase = SaveLookupResultUseCase(repository: repo)
+        self.saveLookupResult = saveUseCase
+        self.deleteVoucher = DeleteVoucherUseCase(repository: repo)
+        self.backupManager = BackupManager(repository: repo)
+        self.refreshViewModel = RefreshViewModel(
+            repository: repo,
+            saveLookupResult: saveUseCase,
+            isTermsAgreed: { settings.settings.termsAgreed }
+        )
+    }
+}
