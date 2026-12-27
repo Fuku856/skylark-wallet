@@ -42,7 +42,6 @@ public struct SecureScreenModifier: ViewModifier {
                 SecureHostingViewControllerRepresentable {
                     content
                 }
-                .ignoresSafeArea()
             } else {
                 content
             }

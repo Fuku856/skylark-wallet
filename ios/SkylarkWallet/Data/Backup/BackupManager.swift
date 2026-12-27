@@ -32,9 +32,12 @@ public final class BackupManager: @unchecked Sendable {
     public func createExportData() async throws -> ExportResult {
         do {
             let vouchers = await repository.exportBackup()
-            let password = BackupPassword.generate()
-            let payload = try BackupPayload.encode(vouchers: vouchers)
-            let fileData = try BackupFormat.seal(plain: payload, password: BackupPassword.normalize(password))
+            let (password, fileData) = try await Task.detached(priority: .userInitiated) {
+                let password = BackupPassword.generate()
+                let payload = try BackupPayload.encode(vouchers: vouchers)
+                let fileData = try BackupFormat.seal(plain: payload, password: BackupPassword.normalize(password))
+                return (password, fileData)
+            }.value
             DebugLog.log("backup", "export ok")
             return ExportResult(password: password, count: vouchers.count, data: fileData)
         } catch {
@@ -46,13 +49,15 @@ public final class BackupManager: @unchecked Sendable {
     /// セキュリティスコープ URL のバックアップをパスワードで復号し、登録済みでない券を追加する。
     public func importBackup(from url: URL, password: String) async throws -> ImportSummary {
         do {
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessed { url.stopAccessingSecurityScopedResource() }
-            }
-            let fileData = try readFileLimited(url: url, maxSize: Self.maxFileSize)
-            let plain = try BackupFormat.open(file: fileData, password: BackupPassword.normalize(password))
-            let entries = try BackupPayload.decode(bytes: plain)
+            let entries = try await Task.detached(priority: .userInitiated) {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer {
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+                let fileData = try Self.readFileLimited(url: url, maxSize: Self.maxFileSize)
+                let plain = try BackupFormat.open(file: fileData, password: BackupPassword.normalize(password))
+                return try BackupPayload.decode(bytes: plain)
+            }.value
             let summary = try await repository.importBackup(entries)
             DebugLog.log("backup", "import ok")
             return summary
@@ -63,7 +68,7 @@ public final class BackupManager: @unchecked Sendable {
     }
 
     /// 巨大ファイルによる OOM を防ぐため、上限サイズまでチャンク読み込みする。
-    private func readFileLimited(url: URL, maxSize: Int) throws -> Data {
+    private static func readFileLimited(url: URL, maxSize: Int) throws -> Data {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         if let size = attributes?[.size] as? Int, size > maxSize {
             throw BackupError.notBackupFile

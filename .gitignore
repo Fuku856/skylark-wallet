@@ -17,4 +17,5 @@
 ios/*.xcodeproj/
 ios/.build/
 ios/DerivedData/
+ios/SourcePackages/
 *.xcworkspace/xcuserdata/
