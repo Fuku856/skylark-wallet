@@ -5,6 +5,7 @@ on:
     paths:
       - 'ios/**'
       - '.github/workflows/ios-ci.yml'
+      - 'scripts/package-unsigned-ipa.sh'
       - 'app/src/test/resources/skylark/**'
   workflow_dispatch:
     inputs:
@@ -79,8 +80,18 @@ jobs:
           EOF
 
       - name: Build and run unit tests
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
         run: |
-          UDID="${{ steps.sim.outputs.udid }}"
+          BOOT_PID=""
+          cleanup() {
+            if [ -n "$BOOT_PID" ] && kill -0 "$BOOT_PID" 2>/dev/null; then
+              kill "$BOOT_PID" 2>/dev/null || true
+              wait "$BOOT_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
           # 初回起動の simctl boot 自体が約1分以上ブロックするため、バックグラウンドで起動しつつビルドを先に進める
           (xcrun simctl boot "$UDID" || true) &
           BOOT_PID=$!
@@ -93,6 +104,7 @@ jobs:
             -clonedSourcePackagesDirPath ios/SourcePackages
 
           wait "$BOOT_PID" || true
+          BOOT_PID=""
           xcrun simctl bootstatus "$UDID" -b
 
           xcodebuild test-without-building \
@@ -114,6 +126,7 @@ jobs:
             -scheme SkylarkWallet \
             -configuration Release \
             -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -clonedSourcePackagesDirPath ios/SourcePackages \
             -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
             DEBUG_INFORMATION_FORMAT=dwarf \
@@ -124,17 +137,7 @@ jobs:
 
       - name: Package unsigned IPA
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
-        run: |
-          APP_PATH="$RUNNER_TEMP/SkylarkWallet.xcarchive/Products/Applications/SkylarkWallet.app"
-          test -d "$APP_PATH"
-          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
-          echo "MinimumOSVersion=$MIN_OS"
-          test "$MIN_OS" = "18.0"
-          rm -rf "$RUNNER_TEMP/ipa" dist
-          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
-          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-dev.ipa" Payload)
-          unzip -l dist/skylark-wallet_ios-dev.ipa | head -n 30
+        run: bash scripts/package-unsigned-ipa.sh "$RUNNER_TEMP/SkylarkWallet.xcarchive" "dist/skylark-wallet_ios-dev.ipa"
 
       - name: Upload unsigned IPA artifact
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}

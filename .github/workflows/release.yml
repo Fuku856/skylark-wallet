@@ -225,7 +225,33 @@ jobs:
           TAG_NAME: ${{ steps.ver.outputs.tag }}
         run: gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.apk" --repo "$GITHUB_REPOSITORY" --clobber
 
+  # ios/ が未マージのブランチ（例: main）でリリースした場合に不要な macOS ランナーを起動しないための事前判定
+  check-ios:
+    runs-on: ubuntu-latest
+    outputs:
+      exists: ${{ steps.check.outputs.exists }}
+    steps:
+      - name: Checkout ios directory (sparse)
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 1
+          sparse-checkout: ios
+          persist-credentials: false
+
+      - name: Check iOS project exists
+        id: check
+        run: |
+          if [ -f "ios/project.yml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ios/project.yml が無いため iOS IPA ビルドをスキップします。"
+          fi
+
   build-ios:
+    needs: check-ios
+    if: needs.check-ios.outputs.exists == 'true'
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -247,19 +273,7 @@ jobs:
             exit 1
           fi
 
-      # ios/ が未マージのブランチ（例: main）でリリースした場合でもジョブ全体を失敗させない
-      - name: Check iOS project exists
-        id: ios_check
-        run: |
-          if [ -f "ios/project.yml" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::ios/project.yml が無いため iOS IPA ビルドをスキップします。"
-          fi
-
       - name: Resolve version
-        if: steps.ios_check.outputs.exists == 'true'
         id: ver
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
@@ -275,19 +289,16 @@ jobs:
           echo "build_number=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Install XcodeGen
-        if: steps.ios_check.outputs.exists == 'true'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        if: steps.ios_check.outputs.exists == 'true'
         working-directory: ios
         run: xcodegen generate
 
       - name: Cache SwiftPM source packages
-        if: steps.ios_check.outputs.exists == 'true'
         uses: actions/cache@v4
         with:
           path: ios/SourcePackages
@@ -296,7 +307,6 @@ jobs:
             ${{ runner.os }}-spm-
 
       - name: Build unsigned Release archive
-        if: steps.ios_check.outputs.exists == 'true'
         env:
           MARKETING_VERSION: ${{ steps.ver.outputs.marketing }}
           CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.build_number }}
@@ -317,26 +327,21 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES
 
       - name: Package unsigned IPA
-        if: steps.ios_check.outputs.exists == 'true'
         env:
           TAG_NAME: ${{ steps.ver.outputs.tag }}
-        run: |
-          APP_PATH="$RUNNER_TEMP/SkylarkWallet.xcarchive/Products/Applications/SkylarkWallet.app"
-          test -d "$APP_PATH"
-          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
-          SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
-          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
-          echo "MinimumOSVersion=$MIN_OS CFBundleShortVersionString=$SHORT_VER CFBundleVersion=$BUILD_VER"
-          test "$MIN_OS" = "18.0"
-          rm -rf "$RUNNER_TEMP/ipa" dist
-          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
-          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_${TAG_NAME}.ipa" Payload)
-          unzip -l "dist/skylark-wallet_${TAG_NAME}.ipa" | head -n 30
+        run: bash scripts/package-unsigned-ipa.sh "$RUNNER_TEMP/SkylarkWallet.xcarchive" "dist/skylark-wallet_${TAG_NAME}.ipa"
 
       - name: Upload IPA to release
-        if: steps.ios_check.outputs.exists == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ steps.ver.outputs.tag }}
-        run: gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.ipa" --repo "$GITHUB_REPOSITORY" --clobber
+          MARKETING_VERSION: ${{ steps.ver.outputs.marketing }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.build_number }}
+        run: |
+          gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.ipa" --repo "$GITHUB_REPOSITORY" --clobber
+          {
+            echo "### iOS IPA Uploaded"
+            echo "- File: \`skylark-wallet_${TAG_NAME}.ipa\`"
+            echo "- CFBundleShortVersionString: \`${MARKETING_VERSION}\`"
+            echo "- CFBundleVersion: \`${CURRENT_PROJECT_VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
