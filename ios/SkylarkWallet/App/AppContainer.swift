@@ -22,8 +22,10 @@ public final class AppContainer {
         let db: AppDatabase
         let cipher: any StringCipher
         do {
-            db = try AppDatabase.openDefault()
-            cipher = try KeychainAeadCipher.createDefault()
+            let openedDb = try AppDatabase.openDefault()
+            let openedCipher = try KeychainAeadCipher.createDefault()
+            db = openedDb
+            cipher = openedCipher
         } catch {
             DebugLog.error("app", "init failed, falling back to in-memory", error: error)
             self.startupError = "端末ストレージの初期化に失敗しました（一時メモリモードで起動中）。"
