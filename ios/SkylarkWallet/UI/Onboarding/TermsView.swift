@@ -40,6 +40,7 @@ public struct TermsView: View {
 
                 Button(action: onOpenTerms) {
                     Label("利用規約を開く", systemImage: "doc.text")
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(.bordered)
                 .tint(SkylarkColors.primary)
@@ -55,8 +56,9 @@ public struct TermsView: View {
                             .font(.headline)
                             .foregroundStyle(.primary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -74,8 +76,8 @@ public struct TermsView: View {
 
                 Button(action: onDecline) {
                     Text(alreadyAgreed ? "同意を取り消す" : "同意せずに続ける（照会はできません）")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(SkylarkColors.primary)

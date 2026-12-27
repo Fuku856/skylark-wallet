@@ -81,8 +81,12 @@ public struct VoucherCardView: View {
                     Image(systemName: "ellipsis.circle")
                         .font(.title3)
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .padding(.vertical, -8)
+                .padding(.trailing, -8)
+                .padding(.leading, -4)
                 .accessibilityLabel("操作メニュー")
             }
 
@@ -105,6 +109,8 @@ public struct VoucherCardView: View {
                         Button(action: onRefresh) {
                             Label("更新", systemImage: "arrow.clockwise")
                                 .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 3)
+                                .padding(.horizontal, 2)
                         }
                         .skylarkGlassButton()
                         .tint(SkylarkColors.primary)
@@ -113,6 +119,8 @@ public struct VoucherCardView: View {
                             Button(action: onShowBarcode) {
                                 Label("バーコード", systemImage: "barcode")
                                     .font(.subheadline.weight(.medium))
+                                    .padding(.vertical, 3)
+                                    .padding(.horizontal, 2)
                             }
                             .skylarkGlassButton(prominent: true)
                             .tint(SkylarkColors.primary)

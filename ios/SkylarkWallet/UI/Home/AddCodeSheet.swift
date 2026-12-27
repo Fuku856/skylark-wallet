@@ -18,6 +18,7 @@ public struct AddCodeSheet: View {
     @State private var memo = ""
     @State private var errorMessage: String?
     @State private var busy = false
+    @State private var didInitialFocus = false
 
     public init(
         onDismiss: @escaping () -> Void,
@@ -64,10 +65,9 @@ public struct AddCodeSheet: View {
                             } label: {
                                 Image(systemName: "doc.on.clipboard")
                                     .font(.body.weight(.medium))
-                                    .frame(width: 20, height: 20)
+                                    .frame(width: 28, height: 28)
                             }
                             .skylarkGlassCircleButton()
-                            .controlSize(.small)
                             .tint(SkylarkColors.primary)
                             .accessibilityLabel("クリップボードから貼り付け")
                         }
@@ -93,15 +93,23 @@ public struct AddCodeSheet: View {
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground).opacity(0.85)))
 
-                    HStack {
+                    HStack(spacing: 8) {
                         Spacer()
-                        Button("キャンセル") {
+                        Button {
                             focusedField = nil
                             onDismiss()
+                        } label: {
+                            Text("キャンセル")
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .padding(.trailing, 8)
-                        Button("登録して照会") {
+                        Button {
                             register()
+                        } label: {
+                            Text("登録して照会")
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 4)
                         }
                         .skylarkGlassButton(prominent: true)
                         .tint(SkylarkColors.primary)
@@ -122,20 +130,27 @@ public struct AddCodeSheet: View {
                     } label: {
                         Text("完了")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: 44, minHeight: 36)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(SkylarkColors.primary)
                 }
                 .skylarkHideGlassBackground()
             }
+            .task {
+                // シート表示トランジションおよび .toolbar(placement: .keyboard) のレイアウト確定を待ってから
+                // フォーカスを当てることで、初回表示時からキーボードの「完了」ボタンを確実に表示する。
+                guard !didInitialFocus else { return }
+                didInitialFocus = true
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, focusedField == nil else { return }
+                focusedField = .code
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(.ultraThinMaterial)
-        .onAppear {
-            focusedField = .code
-        }
     }
 
     private func applyText(_ raw: String, alwaysExtract: Bool) {

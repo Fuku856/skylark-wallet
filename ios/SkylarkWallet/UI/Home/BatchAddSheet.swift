@@ -57,9 +57,15 @@ public struct BatchAddSheet: View {
                         Text("\(preview.selected.count) / \(preview.candidates.count) 件を選択中")
                             .font(.subheadline.weight(.medium))
                         Spacer()
-                        Button(allSelected ? "すべて解除" : "すべて選択") {
+                        Button {
                             onSelectionChange(allSelected ? [] : Set(preview.candidates))
+                        } label: {
+                            Text(allSelected ? "すべて解除" : "すべて選択")
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
+                        .padding(.trailing, -10)
                         .disabled(preview.registering)
                     }
                 }
@@ -83,9 +89,12 @@ public struct BatchAddSheet: View {
                                 .foregroundStyle(.primary)
                             Spacer()
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(preview.registering)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
                 }
                 .listStyle(.plain)
 
@@ -108,10 +117,18 @@ public struct BatchAddSheet: View {
                     }
 
                     HStack(spacing: 8) {
-                        Button("キャンセル") {
+                        Button {
                             memoFocused = false
                             onDismiss()
+                        } label: {
+                            Text("キャンセル")
+                                .lineLimit(1)
+                                .padding(.leading, 10)
+                                .padding(.trailing, 8)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
+                        .padding(.leading, -10)
                         .disabled(preview.registering)
                         Spacer()
                         Button("登録のみ") {
@@ -142,8 +159,9 @@ public struct BatchAddSheet: View {
                     } label: {
                         Text("完了")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: 44, minHeight: 36)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(SkylarkColors.primary)

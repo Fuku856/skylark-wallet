@@ -129,6 +129,8 @@ public struct SettingsView: View {
                             ProgressView()
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
                 .disabled(isWorking)
@@ -148,6 +150,8 @@ public struct SettingsView: View {
                             ProgressView()
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
                 .disabled(isWorking)
@@ -168,6 +172,8 @@ public struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -275,12 +281,16 @@ public struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("パスワードを書き留めました") {
+                    Button {
                         displayedExportedPassword = nil
+                    } label: {
+                        Text("パスワードを書き留めました")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(SkylarkColors.primary)
-                    .frame(maxWidth: .infinity)
                 }
                 .padding(24)
                 .navigationTitle("パスワードを控えてください")
