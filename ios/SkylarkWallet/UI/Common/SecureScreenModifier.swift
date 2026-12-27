@@ -37,6 +37,8 @@ public struct SecureScreenModifier: ViewModifier {
     public func body(content: Content) -> some View {
         ZStack {
             if active && !disableScreenshotProtection {
+                Color.black
+                    .ignoresSafeArea()
                 SecureHostingViewControllerRepresentable {
                     content
                 }
@@ -137,7 +139,7 @@ private final class SecureHostingViewController<Content: View>: UIViewController
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .clear
+        view.backgroundColor = .black
         hostingController.view.backgroundColor = .clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
     }

@@ -102,7 +102,7 @@ public final class RefreshViewModel {
     }
 
     /// 一括更新で、送信してから次の券の入力画面を開くまでの最短の間隔（5秒）。
-    public static let batchIntervalNanoseconds: UInt64 = 5_000_000_000
+    nonisolated public static let batchIntervalNanoseconds: UInt64 = 5_000_000_000
 
     public private(set) var activeState: ActiveState?
     public private(set) var pendingEvents: [Event] = []
