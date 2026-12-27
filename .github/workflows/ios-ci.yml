@@ -1,0 +1,106 @@
+name: iOS CI (Build & Test)
+
+on:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-ci.yml'
+      - 'app/src/test/resources/skylark/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Select available iOS 18+ iPhone Simulator
+        id: sim
+        run: |
+          python3 - <<'EOF'
+          import json, os, re, subprocess, sys
+
+          out = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+          )
+          data = json.loads(out)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              m = re.search(r"SimRuntime\.iOS-(\d+)-(\d+)", runtime)
+              if not m:
+                  continue
+              major, minor = int(m.group(1)), int(m.group(2))
+              if major < 18:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((major, minor, d["name"], d["udid"]))
+          if not candidates:
+              print("No available iOS 18+ iPhone simulator found.", file=sys.stderr)
+              sys.exit(1)
+          # 最新ランタイムを優先し、同名なら先頭を選ぶ
+          candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+          major, minor, name, udid = candidates[0]
+          print(f"Selected simulator: {name} (iOS {major}.{minor}, {udid})")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"udid={udid}\n")
+          EOF
+
+      - name: Boot simulator and run unit tests
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test \
+            -project ios/SkylarkWallet.xcodeproj \
+            -scheme SkylarkWallet \
+            -destination "id=$UDID" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 120
+
+      - name: Build unsigned Release archive
+        run: |
+          xcodebuild archive \
+            -project ios/SkylarkWallet.xcodeproj \
+            -scheme SkylarkWallet \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/SkylarkWallet.xcarchive/Products/Applications/SkylarkWallet.app"
+          test -d "$APP_PATH"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
+          echo "MinimumOSVersion=$MIN_OS"
+          test "$MIN_OS" = "18.0"
+          rm -rf "$RUNNER_TEMP/ipa" dist
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-phase1.ipa" Payload)
+          unzip -l dist/skylark-wallet_ios-phase1.ipa | head -n 30
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skylark-wallet-ios-phase1-ipa
+          path: dist/skylark-wallet_ios-phase1.ipa
+          retention-days: 30
