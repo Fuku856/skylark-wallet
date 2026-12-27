@@ -82,7 +82,7 @@ fun LookupWebView(
             webView.clearHistory()
             webView.destroy()
             // 公開静的ファイル（CSS / JS / ロゴ）のキャッシュを残してサイトへのリクエスト数を抑える。
-            // 結果ページのサブリソースは読み込まないため、バーコード画像等はキャッシュに残らない。
+            // 結果ページのサブリソース（バーコード画像等）は shouldInterceptRequest で読み込まない。
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
             WebStorage.getInstance().deleteAllData()
@@ -157,13 +157,15 @@ class LookupPageDriver(
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if (shouldSkipSubresource(submitted, request.isForMainFrame, request.url.toString())) {
+            val url = request.url.toString()
+            if (shouldSkipSubresource(submitted, request.isForMainFrame, url)) {
+                DebugLog.log("lookup", "skip subresource path=${pathOf(url)}")
                 return WebResourceResponse(
                     "text/plain",
                     "utf-8",
                     204,
                     "No Content",
-                    emptyMap(),
+                    mapOf("Cache-Control" to "no-store"),
                     ByteArrayInputStream(ByteArray(0)),
                 )
             }

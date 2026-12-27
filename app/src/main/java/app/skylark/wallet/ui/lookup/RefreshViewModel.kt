@@ -58,7 +58,7 @@ class RefreshViewModel internal constructor(
         /** 結果ページを解析・保存している。 */
         data object Saving : Phase
 
-        /** 一括更新で次の券を開くまで間隔を空けて待っている。 */
+        /** 次の券を開く（または認証失敗後に開き直す）まで間隔を空けて待っている。 */
         data object WaitingNext : Phase
     }
 
@@ -86,6 +86,7 @@ class RefreshViewModel internal constructor(
             @StringRes val message: Int,
             val detail: String? = null,
             val canRetry: Boolean = false,
+            val longDuration: Boolean = canRetry,
             /** 一括更新が途中で止まったときの、それまでの成功数。 */
             val batchProgress: BatchFinished? = null,
         ) : Event
@@ -250,8 +251,10 @@ class RefreshViewModel internal constructor(
                 next(afterSubmit = true)
             }
             is LookupOutcome.CaptchaMismatch -> {
-                // 自動ではやり直さず、入力画面を開き直して人にもう一度チェックしてもらう
+                // 自動ではやり直さず、間隔を空けて入力画面を開き直し、人にもう一度チェックしてもらう
                 DebugLog.log("lookup", "outcome=check_rejected message=${outcome.message}")
+                updatePhase(setOf(Phase.Saving), Phase.WaitingNext)
+                delay(BATCH_INTERVAL_MILLIS)
                 startCurrent(retrying = true, retryMessage = outcome.message)
             }
             is LookupOutcome.InvalidCode -> {
@@ -290,16 +293,21 @@ class RefreshViewModel internal constructor(
                 Event.Failed(R.string.error_network, canRetry = true, batchProgress = progress)
             }
             PageProblem.Maintenance -> Event.Failed(R.string.error_maintenance, batchProgress = progress)
-            PageProblem.RateLimited -> Event.Failed(R.string.error_rate_limited, batchProgress = progress)
+            PageProblem.RateLimited -> Event.Failed(
+                R.string.error_rate_limited,
+                longDuration = true,
+                batchProgress = progress,
+            )
             PageProblem.Unexpected -> Event.Failed(R.string.error_parse, batchProgress = progress)
         }
         _events.trySend(event)
         finish()
     }
 
-    /** 一括更新で今の券を飛ばして次へ進む。 */
+    /** 一括更新で今の券を飛ばして次へ進む。保存中・待機中は誤操作や待機バイパスを防ぐため無視する。 */
     fun skip() {
-        if (!isActive) return
+        val active = _state.value as? UiState.Active ?: return
+        if (active.phase == Phase.Saving || active.phase == Phase.WaitingNext) return
         job?.cancel()
         job = viewModelScope.launch { next(afterSubmit = false) }
     }

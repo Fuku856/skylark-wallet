@@ -80,7 +80,11 @@ fun LookupOverlay(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            TextButton(onClick = onSkip) { Text(stringResource(R.string.lookup_skip)) }
+                            val canSkip = state.phase != RefreshViewModel.Phase.Saving &&
+                                state.phase != RefreshViewModel.Phase.WaitingNext
+                            TextButton(onClick = onSkip, enabled = canSkip) {
+                                Text(stringResource(R.string.lookup_skip))
+                            }
                         }
                     },
                 )
