@@ -1,4 +1,4 @@
-name: Build Release APK
+name: Build Release APK & IPA
 
 # GitHub 上で手動でリリースを公開（publish）したときに発火する
 on:
@@ -18,7 +18,7 @@ jobs:
       # 比較元のタグが今回のタグの履歴に含まれるかを git で調べるため、全履歴とタグを取得する。
       # 必要なのはコミットの親子関係だけなので、過去のファイル内容は取らず、トークンも残さない。
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 0
@@ -152,7 +152,7 @@ jobs:
     steps:
       # リリースのタグが指すコミットをビルドする（ブランチの最新を使うと、タグ付け後にマージされた変更が混ざるため）
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 0
@@ -170,13 +170,13 @@ jobs:
           fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # compileSdk 37 のプラットフォームがランナーに無い場合に備えて入れておく
       - name: Install Android platform
@@ -224,3 +224,124 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ steps.ver.outputs.tag }}
         run: gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.apk" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # ios/ が未マージのブランチ（例: main）でリリースした場合に不要な macOS ランナーを起動しないための事前判定
+  check-ios:
+    runs-on: ubuntu-latest
+    outputs:
+      exists: ${{ steps.check.outputs.exists }}
+    steps:
+      - name: Checkout ios directory (sparse)
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 1
+          sparse-checkout: ios
+          persist-credentials: false
+
+      - name: Check iOS project exists
+        id: check
+        run: |
+          if [ -f "ios/project.yml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ios/project.yml が無いため iOS IPA ビルドをスキップします。"
+          fi
+
+  build-ios:
+    needs: check-ios
+    if: needs.check-ios.outputs.exists == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      # リリースのタグが指すコミットをビルドする
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      # プレリリース（ベータ）は dev、正式版は main に入っているコミットにだけタグを打つ運用
+      - name: Verify tag is on release branch
+        env:
+          BRANCH: ${{ github.event.release.prerelease && 'dev' || 'main' }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
+            echo "::error::タグ $TAG_NAME のコミットが $BRANCH ブランチに含まれていません。$BRANCH 上のコミットにタグを打ち直してください。"
+            exit 1
+          fi
+
+      - name: Resolve version
+        id: ver
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          raw="${TAG_NAME#v}"
+          marketing="${raw%%-*}"
+          if ! [[ "$marketing" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::warning::タグ '$TAG_NAME' から有効な CFBundleShortVersionString を抽出できないため 0.1.0 を使用します。"
+            marketing="0.1.0"
+          fi
+          echo "marketing=$marketing" >> "$GITHUB_OUTPUT"
+          echo "build_number=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Cache SwiftPM source packages
+        uses: actions/cache@v6
+        with:
+          path: ios/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: Build unsigned Release archive
+        env:
+          MARKETING_VERSION: ${{ steps.ver.outputs.marketing }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.build_number }}
+        run: |
+          xcodebuild archive \
+            -project ios/SkylarkWallet.xcodeproj \
+            -scheme SkylarkWallet \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -clonedSourcePackagesDirPath ios/SourcePackages \
+            -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$CURRENT_PROJECT_VERSION" \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package unsigned IPA
+        env:
+          TAG_NAME: ${{ steps.ver.outputs.tag }}
+        run: bash scripts/package-unsigned-ipa.sh "$RUNNER_TEMP/SkylarkWallet.xcarchive" "dist/skylark-wallet_${TAG_NAME}.ipa"
+
+      - name: Upload IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.ver.outputs.tag }}
+          MARKETING_VERSION: ${{ steps.ver.outputs.marketing }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.build_number }}
+        run: |
+          gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.ipa" --repo "$GITHUB_REPOSITORY" --clobber
+          {
+            echo "### iOS IPA Uploaded"
+            echo "- File: \`skylark-wallet_${TAG_NAME}.ipa\`"
+            echo "- CFBundleShortVersionString: \`${MARKETING_VERSION}\`"
+            echo "- CFBundleVersion: \`${CURRENT_PROJECT_VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

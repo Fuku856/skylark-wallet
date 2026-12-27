@@ -127,7 +127,8 @@ app/src/main/
 GitHub でリリースを手動で公開すると、`.github/workflows/release.yml` が次の処理を行います。
 
 1. **APK のビルドと添付**: リリースのタグが指すコミットから署名付き APK をビルドし、`skylark-wallet_<タグ>.apk` としてリリースに添付します。versionName はタグから先頭の `v` を除いた値（例 `v1.0.0-beta1` → `1.0.0-beta1`）、versionCode はワークフローの実行番号です。タグは、「Set as a pre-release」にチェックしたリリース（ベータ）なら `dev`、正式版なら `main` に入っているコミットに打ってください（リリース作成画面の Target をそのブランチにする）。違うブランチのコミットだとビルドを中止します。
-2. **リリースノートの自動生成**: 前回のリリース（ベータは直前のリリース、正式版は直前の正式版）からの PR 一覧で What's Changed と Full Changelog を作ります。さらに Claude が利用者向けの要約（新機能／改善・修正）を作り、本文の先頭に付けます。
+2. **無署名 IPA のビルドと添付（iOS）**: `ios/project.yml` が存在するコミットでは、APK と並列で無署名 IPA をビルドし、`skylark-wallet_<タグ>.ipa` としてリリースに添付します（存在しない場合はスキップ）。`CFBundleShortVersionString` はタグから先頭の `v` と `-` 以降を除いた値（例 `v1.0.0-beta1` → `1.0.0`、形式外は `0.1.0`）、`CFBundleVersion` はワークフローの実行番号です。リリース前の検証用 IPA は、Actions の `iOS CI (Build & Test)` を手動実行（`workflow_dispatch`）して Artifact から取得できます。
+3. **リリースノートの自動生成**: 前回のリリース（ベータは直前のリリース、正式版は直前の正式版）からの PR 一覧で What's Changed と Full Changelog を作ります。さらに Claude が利用者向けの要約（新機能／改善・修正）を作り、本文の先頭に付けます。
 
 アプリの変更点ではない PR（紹介ページなど）は、`site` ラベルを付けるとリリースノートから除外されます（`.github/release.yml`）。
 
