@@ -34,6 +34,7 @@ struct SkylarkWalletApp: App {
                 case .active:
                     container.lockViewModel.refreshCapability()
                     container.lockViewModel.unlockIfDisabled(biometricLock: settings.biometricLock)
+                    container.homeViewModel.refreshNow()
                 case .background:
                     if settings.biometricLock && !container.lockViewModel.authenticating {
                         container.lockViewModel.lock()

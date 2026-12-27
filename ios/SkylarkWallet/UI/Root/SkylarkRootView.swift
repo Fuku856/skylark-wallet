@@ -27,6 +27,7 @@ public struct SkylarkRootView: View {
                         .navigationDestination(for: SkylarkRoute.self, destination: destinationView)
                 }
             }
+            .animation(.easeInOut(duration: 0.25), value: settings.termsPrompted)
 
             if let active = container.refreshViewModel.activeState {
                 LookupOverlayView(
@@ -75,6 +76,7 @@ public struct SkylarkRootView: View {
             viewModel: container.homeViewModel,
             batchImport: container.batchImportViewModel,
             settingsRepository: container.settingsRepository,
+            lockViewModel: container.lockViewModel,
             toastCenter: container.toastCenter,
             onRefreshOne: { container.refreshViewModel.refreshOne(voucherId: $0) },
             onRefreshAll: { container.refreshViewModel.refreshAll() },

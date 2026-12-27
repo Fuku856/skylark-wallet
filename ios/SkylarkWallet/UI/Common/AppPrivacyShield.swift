@@ -40,7 +40,12 @@ public final class AppPrivacyShield {
 
     private func showShields() {
         for window in targetWindows() {
-            if window.viewWithTag(shieldTag) != nil { continue }
+            if let existing = window.viewWithTag(shieldTag) {
+                existing.layer.removeAllAnimations()
+                existing.alpha = 1.0
+                window.bringSubviewToFront(existing)
+                continue
+            }
             let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
             blurView.tag = shieldTag
             blurView.frame = window.bounds
@@ -69,10 +74,15 @@ public final class AppPrivacyShield {
     private func hideShields() {
         for window in targetWindows() {
             guard let shield = window.viewWithTag(shieldTag) else { continue }
+            shield.layer.removeAllAnimations()
             UIView.animate(
                 withDuration: 0.18,
                 animations: { shield.alpha = 0.0 },
-                completion: { _ in shield.removeFromSuperview() }
+                completion: { finished in
+                    if finished {
+                        shield.removeFromSuperview()
+                    }
+                }
             )
         }
     }
@@ -81,6 +91,6 @@ public final class AppPrivacyShield {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
-            .filter { $0.windowLevel == .normal && !$0.isHidden }
+            .filter { $0.windowLevel >= .normal && $0.windowLevel < .statusBar && !$0.isHidden }
     }
 }

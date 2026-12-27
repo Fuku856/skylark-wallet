@@ -6,6 +6,7 @@ public struct HomeView: View {
     @Bindable var viewModel: HomeViewModel
     @Bindable var batchImport: BatchImportViewModel
     @Bindable var settingsRepository: SettingsRepository
+    @Bindable var lockViewModel: LockViewModel
     @Bindable var toastCenter: ToastCenter
     let onRefreshOne: (String) -> Void
     let onRefreshAll: () -> Void
@@ -96,6 +97,9 @@ public struct HomeView: View {
                         didTriggerSettingsLongPress = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         showSecretSettings = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            didTriggerSettingsLongPress = false
+                        }
                     }
                 )
                 .accessibilityLabel("設定")
@@ -171,13 +175,18 @@ public struct HomeView: View {
                 onDismiss: { revealingVoucher = nil }
             )
         }
-        .sheet(isPresented: $showSecretSettings) {
+        .sheet(isPresented: $showSecretSettings, onDismiss: {
+            didTriggerSettingsLongPress = false
+        }) {
             SecretSettingsSheet(
                 debugLogEnabled: settingsRepository.settings.debugLog,
                 onToggleDebugLog: { settingsRepository.setDebugLog($0) },
                 disableScreenshotProtection: settingsRepository.settings.disableScreenshotProtection,
                 onToggleDisableScreenshotProtection: { settingsRepository.setDisableScreenshotProtection($0) },
-                onDismiss: { showSecretSettings = false }
+                onDismiss: {
+                    didTriggerSettingsLongPress = false
+                    showSecretSettings = false
+                }
             )
         }
         .alert("メモを編集", isPresented: Binding(
@@ -385,10 +394,10 @@ public struct HomeView: View {
                         Image(systemName: "barcode.viewfinder")
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(SkylarkColors.onPrimary)
-                            .frame(width: 56, height: 56)
+                            .frame(width: 40, height: 40)
                     }
-                    .buttonStyle(.plain)
-                    .skylarkGlassCircle(tint: SkylarkColors.primary, interactive: true)
+                    .skylarkGlassCircleButton(prominent: true)
+                    .tint(SkylarkColors.primary)
                     .accessibilityLabel("バーコード")
                 }
             }
@@ -409,6 +418,8 @@ public struct HomeView: View {
 
     private func authenticateAndReveal(_ voucher: Voucher) {
         Task {
+            lockViewModel.authenticating = true
+            defer { lockViewModel.authenticating = false }
             let result = await BiometricAuth.authenticate(reason: "番号を表示するには認証してください")
             switch result {
             case .success:

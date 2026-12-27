@@ -106,6 +106,12 @@ public final class HomeViewModel {
         observeTasks = [vouchersTask, unreadableTask]
     }
 
+    public func refreshNow() {
+        if hasLoadedVouchers {
+            rebuildState()
+        }
+    }
+
     private func rebuildState() {
         state = HomeUiState.make(vouchers: latestVouchers, unreadable: latestUnreadable)
     }

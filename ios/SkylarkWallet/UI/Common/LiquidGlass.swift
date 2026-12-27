@@ -91,4 +91,16 @@ public extension View {
             }
         }
     }
+
+    /// 標準 Liquid Glass のカプセル型ボタン（iOS 26+）または bordered カプセルボタン（iOS 18〜25）。
+    func skylarkGlassCapsuleButton(prominent: Bool = false) -> some View {
+        self.skylarkGlassButton(prominent: prominent)
+            .buttonBorderShape(.capsule)
+    }
+
+    /// 標準 Liquid Glass の円形ボタン（iOS 26+）または bordered 円形ボタン（iOS 18〜25）。
+    func skylarkGlassCircleButton(prominent: Bool = false) -> some View {
+        self.skylarkGlassButton(prominent: prominent)
+            .buttonBorderShape(.circle)
+    }
 }

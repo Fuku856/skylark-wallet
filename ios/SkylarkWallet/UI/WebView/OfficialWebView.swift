@@ -46,6 +46,10 @@ public struct OfficialWebView: View {
                 Spacer()
             }
         }
+        .secureScreen(
+            active: true,
+            disableScreenshotProtection: disableScreenshotProtection
+        )
         .navigationTitle("公式画面")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -54,10 +58,21 @@ public struct OfficialWebView: View {
             html = await repository.getResultHtml(id: voucherId)
             loading = false
         }
-        .secureScreen(
-            active: true,
-            disableScreenshotProtection: disableScreenshotProtection
-        )
+    }
+}
+
+/// 保存済み HTML 表示での遷移可否判定（初期ロードの 1 回のみ許可し、JS リダイレクト等を遮断）。
+public enum OfficialSnapshotNavigationPolicy {
+    public static func shouldAllow(
+        didInitialLoad: Bool,
+        isMainFrame: Bool,
+        navigationType: WKNavigationType,
+        urlString: String?
+    ) -> Bool {
+        guard !didInitialLoad, isMainFrame, navigationType == .other else {
+            return false
+        }
+        return urlString == "about:blank" || LookupHost.isAllowed(urlString)
     }
 }
 
@@ -89,13 +104,22 @@ private struct OfficialSnapshotWKWebView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        private var didInitialLoad = false
+
         func webView(
             _ webView: WKWebView,
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
-            // 初期 HTML 読み込み（about:blank / baseURL）以外はすべての遷移を遮断する
-            if navigationAction.navigationType == .other {
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+            let allowed = OfficialSnapshotNavigationPolicy.shouldAllow(
+                didInitialLoad: didInitialLoad,
+                isMainFrame: isMainFrame,
+                navigationType: navigationAction.navigationType,
+                urlString: navigationAction.request.url?.absoluteString
+            )
+            if allowed {
+                didInitialLoad = true
                 decisionHandler(.allow)
             } else {
                 decisionHandler(.cancel)

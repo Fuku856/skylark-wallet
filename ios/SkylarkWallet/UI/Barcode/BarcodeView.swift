@@ -100,6 +100,10 @@ public struct BarcodeView: View {
                 }
             }
         }
+        .secureScreen(
+            active: true,
+            disableScreenshotProtection: disableScreenshotProtection
+        )
         .navigationTitle("バーコード")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -155,10 +159,6 @@ public struct BarcodeView: View {
         } message: { _ in
             Text("最新の公式画面を表示するには、認証のチェックが必要です。保存済みの画面は前回照会した時点のものです。")
         }
-        .secureScreen(
-            active: true,
-            disableScreenshotProtection: disableScreenshotProtection
-        )
     }
 
     private func barcodeCard(voucher: Voucher, fillVertical: Bool) -> some View {
@@ -248,11 +248,11 @@ public struct BarcodeView: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     .foregroundStyle(bright ? SkylarkColors.onPrimary : Color.primary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
                 }
-                .buttonStyle(.plain)
-                .skylarkGlassCapsule(tint: bright ? SkylarkColors.primary : nil, interactive: true)
+                .skylarkGlassCapsuleButton(prominent: bright)
+                .tint(bright ? SkylarkColors.primary : nil)
                 .accessibilityLabel(bright ? "画面の明るさを元に戻す" : "画面の明るさを最大にする")
 
                 // 公式画面表示ボタン
@@ -263,10 +263,9 @@ public struct BarcodeView: View {
                         Image(systemName: "globe")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(SkylarkColors.primary)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.plain)
-                    .skylarkGlassCircle(interactive: true)
+                    .skylarkGlassCircleButton(prominent: false)
                     .accessibilityLabel("公式画面で表示")
                 }
             }

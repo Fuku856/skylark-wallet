@@ -26,6 +26,12 @@ private struct ExportedPasswordItem: Identifiable {
     let count: Int
 }
 
+private struct SettingsAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
 /// 設定画面（Phase 2 基本版。Phase 3 で期限通知スケジューラや GitHub リンク等を仕上げる）。
 public struct SettingsView: View {
     @Bindable var settingsRepository: SettingsRepository
@@ -43,7 +49,8 @@ public struct SettingsView: View {
     @State private var exportFilename = BackupManager.defaultFilename()
     @State private var pendingExportedPassword: ExportedPasswordItem?
     @State private var displayedExportedPassword: ExportedPasswordItem?
-    @State private var backupMessage: String?
+    @State private var alertItem: SettingsAlert?
+    @State private var isWorking = false
 
     private var s: AppSettings { settingsRepository.settings }
     private var appVersion: String {
@@ -110,26 +117,40 @@ public struct SettingsView: View {
                 Button {
                     showingExportNotice = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("バックアップを作成")
-                        Text("機種変更のために、優待券を暗号化したファイルに保存します")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("バックアップを作成")
+                            Text("機種変更のために、優待券を暗号化したファイルに保存します")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if isWorking {
+                            Spacer()
+                            ProgressView()
+                        }
                     }
                 }
                 .foregroundStyle(.primary)
+                .disabled(isWorking)
 
                 Button {
                     showingImporter = true
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("バックアップから復元")
-                        Text("「バックアップを作成」で保存したファイルから優待券を読み込みます")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("バックアップから復元")
+                            Text("「バックアップを作成」で保存したファイルから優待券を読み込みます")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if isWorking {
+                            Spacer()
+                            ProgressView()
+                        }
                     }
                 }
                 .foregroundStyle(.primary)
+                .disabled(isWorking)
             }
 
             Section("情報") {
@@ -198,7 +219,10 @@ public struct SettingsView: View {
                 pendingExportedPassword = nil
             case let .failure(error):
                 pendingExportedPassword = nil
-                backupMessage = "ファイルを書き出せませんでした: \(error.localizedDescription)"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "ファイルを書き出せませんでした: \(error.localizedDescription)"
+                )
             }
         }
         .fileImporter(
@@ -214,7 +238,10 @@ public struct SettingsView: View {
                     showingImportPasswordPrompt = true
                 }
             case let .failure(error):
-                backupMessage = "ファイルを選択できませんでした: \(error.localizedDescription)"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "ファイルを選択できませんでした: \(error.localizedDescription)"
+                )
             }
         }
         .alert("バックアップのパスワードを入力", isPresented: $showingImportPasswordPrompt) {
@@ -265,13 +292,17 @@ public struct SettingsView: View {
                 disableScreenshotProtection: s.disableScreenshotProtection
             )
         }
-        .alert("バックアップ", isPresented: Binding(
-            get: { backupMessage != nil },
-            set: { if !$0 { backupMessage = nil } }
-        )) {
-            Button("閉じる") { backupMessage = nil }
-        } message: {
-            Text(backupMessage ?? "")
+        .alert(
+            alertItem?.title ?? "",
+            isPresented: Binding(
+                get: { alertItem != nil },
+                set: { if !$0 { alertItem = nil } }
+            ),
+            presenting: alertItem
+        ) { _ in
+            Button("閉じる") { alertItem = nil }
+        } message: { item in
+            Text(item.message)
         }
     }
 
@@ -291,12 +322,16 @@ public struct SettingsView: View {
             case .failure(.cancelled):
                 break
             case let .failure(.unavailable(message)), let .failure(.failed(message)):
-                backupMessage = message
+                alertItem = SettingsAlert(title: "起動時にロック", message: message)
             }
         }
     }
 
     private func prepareExport() async {
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+
         lockViewModel.authenticating = true
         let authResult = await BiometricAuth.authenticate(reason: "本人確認のため認証してください")
         lockViewModel.authenticating = false
@@ -306,7 +341,7 @@ public struct SettingsView: View {
         case .failure(.cancelled):
             return
         case let .failure(.unavailable(message)), let .failure(.failed(message)):
-            backupMessage = message
+            alertItem = SettingsAlert(title: "バックアップ", message: message)
             return
         }
 
@@ -317,13 +352,20 @@ public struct SettingsView: View {
             pendingExportedPassword = ExportedPasswordItem(password: exported.password, count: exported.count)
             showingExporter = true
         } catch {
-            backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+            alertItem = SettingsAlert(
+                title: "バックアップ",
+                message: "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+            )
         }
     }
 
     private func performImport(password: String) async {
+        guard !isWorking else { return }
         guard let url = pendingImportUrl else { return }
         pendingImportUrl = nil
+        isWorking = true
+        defer { isWorking = false }
+
         do {
             let summary = try await backupManager.importBackup(from: url, password: password)
             var lines = ["\(summary.added) 枚の優待券を追加しました。"]
@@ -334,20 +376,35 @@ public struct SettingsView: View {
                 lines.append("ご優待番号が正しくない \(summary.skippedInvalid) 枚は飛ばしました。")
             }
             lines.append("移行が終わったら、バックアップファイルとパスワードのメモは削除・処分してください。")
-            backupMessage = lines.joined(separator: "\n")
+            alertItem = SettingsAlert(title: "バックアップ", message: lines.joined(separator: "\n"))
         } catch let error as BackupError {
             switch error {
             case .wrongPasswordOrCorrupted:
-                backupMessage = "パスワードが違うか、ファイルが壊れています"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "パスワードが違うか、ファイルが壊れています"
+                )
             case .notBackupFile:
-                backupMessage = "このアプリのバックアップファイルではありません。"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "このアプリのバックアップファイルではありません。"
+                )
             case .unsupportedVersion:
-                backupMessage = "新しいバージョンのアプリで作成されたファイルです。アプリを更新してから読み込んでください。"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "新しいバージョンのアプリで作成されたファイルです。アプリを更新してから読み込んでください。"
+                )
             default:
-                backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+                alertItem = SettingsAlert(
+                    title: "バックアップ",
+                    message: "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+                )
             }
         } catch {
-            backupMessage = "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+            alertItem = SettingsAlert(
+                title: "バックアップ",
+                message: "ファイルを読み書きできませんでした。保存先を変えてお試しください。"
+            )
         }
     }
 }
