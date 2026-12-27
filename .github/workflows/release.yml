@@ -18,7 +18,7 @@ jobs:
       # 比較元のタグが今回のタグの履歴に含まれるかを git で調べるため、全履歴とタグを取得する。
       # 必要なのはコミットの親子関係だけなので、過去のファイル内容は取らず、トークンも残さない。
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 0
@@ -152,7 +152,7 @@ jobs:
     steps:
       # リリースのタグが指すコミットをビルドする（ブランチの最新を使うと、タグ付け後にマージされた変更が混ざるため）
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 0
@@ -170,13 +170,13 @@ jobs:
           fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # compileSdk 37 のプラットフォームがランナーに無い場合に備えて入れておく
       - name: Install Android platform
@@ -232,7 +232,7 @@ jobs:
       exists: ${{ steps.check.outputs.exists }}
     steps:
       - name: Checkout ios directory (sparse)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 1
@@ -257,7 +257,7 @@ jobs:
     steps:
       # リリースのタグが指すコミットをビルドする
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ github.event.release.tag_name }}
           fetch-depth: 0
@@ -299,7 +299,7 @@ jobs:
         run: xcodegen generate
 
       - name: Cache SwiftPM source packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ios/SourcePackages
           key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}

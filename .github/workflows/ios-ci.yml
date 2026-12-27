@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install XcodeGen
         env:
@@ -40,7 +40,7 @@ jobs:
         run: xcodegen generate
 
       - name: Cache SwiftPM source packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ios/SourcePackages
           key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}
@@ -141,7 +141,7 @@ jobs:
 
       - name: Upload unsigned IPA artifact
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: skylark-wallet-ios-ipa
           path: dist/skylark-wallet_ios-dev.ipa
