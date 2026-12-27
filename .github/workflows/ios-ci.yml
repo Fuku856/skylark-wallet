@@ -7,9 +7,18 @@ on:
       - '.github/workflows/ios-ci.yml'
       - 'app/src/test/resources/skylark/**'
   workflow_dispatch:
+    inputs:
+      build_ipa:
+        description: '検証用の無署名 IPA Artifact も生成する'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -20,11 +29,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install xcodegen
 
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
+
+      - name: Cache SwiftPM source packages
+        uses: actions/cache@v4
+        with:
+          path: ios/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
 
       - name: Select available iOS 18+ iPhone Simulator
         id: sim
@@ -58,34 +78,52 @@ jobs:
               f.write(f"udid={udid}\n")
           EOF
 
-      - name: Boot simulator and run unit tests
+      - name: Build and run unit tests
         run: |
           UDID="${{ steps.sim.outputs.udid }}"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcodebuild test \
+          # 初回起動の simctl boot 自体が約1分以上ブロックするため、バックグラウンドで起動しつつビルドを先に進める
+          (xcrun simctl boot "$UDID" || true) &
+          BOOT_PID=$!
+
+          xcodebuild build-for-testing \
             -project ios/SkylarkWallet.xcodeproj \
             -scheme SkylarkWallet \
             -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -clonedSourcePackagesDirPath ios/SourcePackages
+
+          wait "$BOOT_PID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+          xcodebuild test-without-building \
+            -project ios/SkylarkWallet.xcodeproj \
+            -scheme SkylarkWallet \
+            -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -clonedSourcePackagesDirPath ios/SourcePackages \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 120
 
       - name: Build unsigned Release archive
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
         run: |
           xcodebuild archive \
             -project ios/SkylarkWallet.xcodeproj \
             -scheme SkylarkWallet \
             -configuration Release \
             -destination "generic/platform=iOS" \
+            -clonedSourcePackagesDirPath ios/SourcePackages \
             -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=YES
 
       - name: Package unsigned IPA
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
         run: |
           APP_PATH="$RUNNER_TEMP/SkylarkWallet.xcarchive/Products/Applications/SkylarkWallet.app"
           test -d "$APP_PATH"
@@ -95,12 +133,13 @@ jobs:
           rm -rf "$RUNNER_TEMP/ipa" dist
           mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-phase1.ipa" Payload)
-          unzip -l dist/skylark-wallet_ios-phase1.ipa | head -n 30
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-dev.ipa" Payload)
+          unzip -l dist/skylark-wallet_ios-dev.ipa | head -n 30
 
       - name: Upload unsigned IPA artifact
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ipa }}
         uses: actions/upload-artifact@v4
         with:
-          name: skylark-wallet-ios-phase1-ipa
-          path: dist/skylark-wallet_ios-phase1.ipa
-          retention-days: 30
+          name: skylark-wallet-ios-ipa
+          path: dist/skylark-wallet_ios-dev.ipa
+          retention-days: 14

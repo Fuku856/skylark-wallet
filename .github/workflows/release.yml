@@ -1,4 +1,4 @@
-name: Build Release APK
+name: Build Release APK & IPA
 
 # GitHub 上で手動でリリースを公開（publish）したときに発火する
 on:
@@ -224,3 +224,119 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ steps.ver.outputs.tag }}
         run: gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.apk" --repo "$GITHUB_REPOSITORY" --clobber
+
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      # リリースのタグが指すコミットをビルドする
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      # プレリリース（ベータ）は dev、正式版は main に入っているコミットにだけタグを打つ運用
+      - name: Verify tag is on release branch
+        env:
+          BRANCH: ${{ github.event.release.prerelease && 'dev' || 'main' }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
+            echo "::error::タグ $TAG_NAME のコミットが $BRANCH ブランチに含まれていません。$BRANCH 上のコミットにタグを打ち直してください。"
+            exit 1
+          fi
+
+      # ios/ が未マージのブランチ（例: main）でリリースした場合でもジョブ全体を失敗させない
+      - name: Check iOS project exists
+        id: ios_check
+        run: |
+          if [ -f "ios/project.yml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ios/project.yml が無いため iOS IPA ビルドをスキップします。"
+          fi
+
+      - name: Resolve version
+        if: steps.ios_check.outputs.exists == 'true'
+        id: ver
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          raw="${TAG_NAME#v}"
+          marketing="${raw%%-*}"
+          if ! [[ "$marketing" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::warning::タグ '$TAG_NAME' から有効な CFBundleShortVersionString を抽出できないため 0.1.0 を使用します。"
+            marketing="0.1.0"
+          fi
+          echo "marketing=$marketing" >> "$GITHUB_OUTPUT"
+          echo "build_number=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Install XcodeGen
+        if: steps.ios_check.outputs.exists == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        if: steps.ios_check.outputs.exists == 'true'
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Cache SwiftPM source packages
+        if: steps.ios_check.outputs.exists == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ios/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: Build unsigned Release archive
+        if: steps.ios_check.outputs.exists == 'true'
+        env:
+          MARKETING_VERSION: ${{ steps.ver.outputs.marketing }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.build_number }}
+        run: |
+          xcodebuild archive \
+            -project ios/SkylarkWallet.xcodeproj \
+            -scheme SkylarkWallet \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -clonedSourcePackagesDirPath ios/SourcePackages \
+            -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$CURRENT_PROJECT_VERSION" \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package unsigned IPA
+        if: steps.ios_check.outputs.exists == 'true'
+        env:
+          TAG_NAME: ${{ steps.ver.outputs.tag }}
+        run: |
+          APP_PATH="$RUNNER_TEMP/SkylarkWallet.xcarchive/Products/Applications/SkylarkWallet.app"
+          test -d "$APP_PATH"
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist")
+          SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          echo "MinimumOSVersion=$MIN_OS CFBundleShortVersionString=$SHORT_VER CFBundleVersion=$BUILD_VER"
+          test "$MIN_OS" = "18.0"
+          rm -rf "$RUNNER_TEMP/ipa" dist
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_${TAG_NAME}.ipa" Payload)
+          unzip -l "dist/skylark-wallet_${TAG_NAME}.ipa" | head -n 30
+
+      - name: Upload IPA to release
+        if: steps.ios_check.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.ver.outputs.tag }}
+        run: gh release upload "$TAG_NAME" "dist/skylark-wallet_${TAG_NAME}.ipa" --repo "$GITHUB_REPOSITORY" --clobber
