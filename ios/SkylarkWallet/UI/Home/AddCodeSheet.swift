@@ -56,7 +56,7 @@ public struct AddCodeSheet: View {
                             .submitLabel(.next)
                             .onSubmit { focusedField = .memo }
                             .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground).opacity(0.85)))
 
                             Button {
                                 let text = UIPasteboard.general.string ?? ""
@@ -66,7 +66,7 @@ public struct AddCodeSheet: View {
                                     .font(.title3)
                                     .frame(width: 44, height: 44)
                             }
-                            .buttonStyle(.bordered)
+                            .skylarkGlassButton()
                             .tint(SkylarkColors.primary)
                             .accessibilityLabel("クリップボードから貼り付け")
                         }
@@ -90,7 +90,7 @@ public struct AddCodeSheet: View {
                     .submitLabel(.done)
                     .onSubmit { register() }
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground).opacity(0.85)))
 
                     HStack {
                         Spacer()
@@ -102,7 +102,7 @@ public struct AddCodeSheet: View {
                         Button("登録して照会") {
                             register()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .skylarkGlassButton(prominent: true)
                         .tint(SkylarkColors.primary)
                         .disabled(!isReady)
                     }
@@ -121,6 +121,7 @@ public struct AddCodeSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(.ultraThinMaterial)
         .onAppear {
             focusedField = .code
         }

@@ -118,13 +118,13 @@ public struct BatchAddSheet: View {
                             memoFocused = false
                             onRegister(false)
                         }
-                        .buttonStyle(.bordered)
+                        .skylarkGlassButton()
                         .disabled(!canSubmit)
                         Button("\(preview.selected.count)枚を登録して照会") {
                             memoFocused = false
                             onRegister(true)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .skylarkGlassButton(prominent: true)
                         .tint(SkylarkColors.primary)
                         .disabled(!canSubmit)
                     }
@@ -141,6 +141,7 @@ public struct BatchAddSheet: View {
                 }
             }
         }
+        .presentationBackground(.ultraThinMaterial)
         .interactiveDismissDisabled(preview.registering)
         .secureScreen(
             active: true,

@@ -1,19 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Android 版 Theme.kt（グリーン系パレット）に準拠したライト／ダーク動的カラー定義。
+/// 視認性・コントラストを重視したライト／ダーク動的カラー定義。
 public enum SkylarkColors {
-    public static let primary = dynamic(light: 0x2E6B30, dark: 0x98D58F)
-    public static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x00390F)
-    public static let primaryContainer = dynamic(light: 0xB4F1A9, dark: 0x14521B)
-    public static let onPrimaryContainer = dynamic(light: 0x00210A, dark: 0xB4F1A9)
+    public static let primary = dynamic(light: 0x1B6B30, dark: 0x7CD982)
+    public static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x003311)
+    public static let primaryContainer = dynamic(light: 0xDFF5E1, dark: 0x183D22)
+    public static let onPrimaryContainer = dynamic(light: 0x0A3616, dark: 0xE3F9E5)
 
-    public static let tertiary = dynamic(light: 0xB0501E, dark: 0xFFB693)
-    public static let tertiaryContainer = dynamic(light: 0xFFDBCB, dark: 0x8A3A0A)
-    public static let onTertiaryContainer = dynamic(light: 0x391000, dark: 0xFFDBCB)
+    public static let tertiary = dynamic(light: 0xB34B14, dark: 0xFFB58A)
+    public static let tertiaryContainer = dynamic(light: 0xFFE3D3, dark: 0x632807)
+    public static let onTertiaryContainer = dynamic(light: 0x4A1800, dark: 0xFFE3D3)
 
-    public static let errorContainer = dynamic(light: 0xFFDAD6, dark: 0x93000A)
-    public static let onErrorContainer = dynamic(light: 0x410002, dark: 0xFFDAD6)
+    public static let errorContainer = dynamic(light: 0xFFE0DC, dark: 0x6E1418)
+    public static let onErrorContainer = dynamic(light: 0x690005, dark: 0xFFDAD6)
 
     public static let cardBackground = Color(uiColor: .secondarySystemGroupedBackground)
     public static let pageBackground = Color(uiColor: .systemGroupedBackground)

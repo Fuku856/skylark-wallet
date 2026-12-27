@@ -97,7 +97,8 @@ private struct TermsWKWebViewRepresentable: UIViewRepresentable {
             for navigationAction: WKNavigationAction,
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
-            if let url = navigationAction.request.url,
+            if navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
                let scheme = url.scheme?.lowercased(),
                scheme == "https" || scheme == "http" {
                 UIApplication.shared.open(url)
@@ -110,6 +111,11 @@ private struct TermsWKWebViewRepresentable: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
+            // reCAPTCHA などのサブフレームは外部ブラウザを開かずに静かに遮断する
+            if let targetFrame = navigationAction.targetFrame, !targetFrame.isMainFrame {
+                decisionHandler(.cancel)
+                return
+            }
             guard let url = navigationAction.request.url else {
                 decisionHandler(.cancel)
                 return
@@ -118,7 +124,10 @@ private struct TermsWKWebViewRepresentable: UIViewRepresentable {
                 decisionHandler(.allow)
                 return
             }
-            if let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+            // ユーザーが実際にリンクをタップしたときだけ外部 Safari で開く
+            if navigationAction.navigationType == .linkActivated,
+               let scheme = url.scheme?.lowercased(),
+               scheme == "https" || scheme == "http" {
                 UIApplication.shared.open(url)
             }
             decisionHandler(.cancel)

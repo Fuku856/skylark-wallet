@@ -6,6 +6,7 @@ enum SkylarkRoute: Hashable {
     case terms
     case termsWeb
     case barcode(voucherId: String?)
+    case official(voucherId: String)
 }
 
 /// アプリのルートナビゲーションとオーバーレイ統合（Android 版 SkylarkRoot.kt 準拠）。
@@ -119,10 +120,19 @@ public struct SkylarkRootView: View {
         case .termsWeb:
             TermsWebView()
         case let .barcode(voucherId):
-            BarcodeBasicView(
+            BarcodeView(
                 initialVoucherId: voucherId,
                 repository: container.voucherRepository,
                 order: settings.barcodeOrder,
+                autoBrightness: settings.autoBrightness,
+                disableScreenshotProtection: settings.disableScreenshotProtection,
+                onOpenSaved: { path.append(.official(voucherId: $0)) },
+                onOpenLatest: { container.refreshViewModel.refreshOne(voucherId: $0, official: true) }
+            )
+        case let .official(voucherId):
+            OfficialWebView(
+                voucherId: voucherId,
+                repository: container.voucherRepository,
                 disableScreenshotProtection: settings.disableScreenshotProtection
             )
         }
@@ -148,8 +158,8 @@ public struct SkylarkRootView: View {
                     long: canRetry,
                     action: canRetry ? { container.refreshViewModel.retry() } : nil
                 )
-            case .openOfficial:
-                container.toastCenter.show("公式画面表示は Phase 3 で追加予定です")
+            case let .openOfficial(voucherId):
+                path.append(.official(voucherId: voucherId))
             case .termsRequired:
                 path.append(.terms)
             }

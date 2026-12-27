@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ホーム一覧の優待券カード（Android 版 VoucherCard.kt 準拠）。
+/// ホーム一覧の優待券カード（iOS 標準メニュー＆コンテキストメニュー対応）。
 public struct VoucherCardView: View {
     public let voucher: Voucher
     public let now: Int64
@@ -39,26 +39,14 @@ public struct VoucherCardView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(voucher.memo.isEmpty ? "優待券" : voucher.memo)
                         .font(.headline)
                         .lineLimit(1)
-                    HStack(spacing: 4) {
-                        Text("末尾 \(voucher.last3)")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                        if detailsVisible {
-                            Button(action: onRevealCode) {
-                                Image(systemName: "eye")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 28, height: 24)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("ご優待番号を表示")
-                        }
-                    }
+                    Text("末尾 \(voucher.last3)")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 8)
@@ -85,6 +73,17 @@ public struct VoucherCardView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }
+
+                // iOS 標準のアクションメニュー（編集・削除・番号表示など）
+                Menu {
+                    cardMenuItems
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("操作メニュー")
             }
 
             badgeRow
@@ -102,12 +101,12 @@ public struct VoucherCardView: View {
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         Button(action: onRefresh) {
                             Label("更新", systemImage: "arrow.clockwise")
                                 .font(.subheadline.weight(.medium))
                         }
-                        .buttonStyle(.bordered)
+                        .skylarkGlassButton()
                         .tint(SkylarkColors.primary)
 
                         if voucher.barcode13 != nil {
@@ -115,27 +114,11 @@ public struct VoucherCardView: View {
                                 Label("バーコード", systemImage: "barcode")
                                     .font(.subheadline.weight(.medium))
                             }
-                            .buttonStyle(.bordered)
+                            .skylarkGlassButton(prominent: true)
                             .tint(SkylarkColors.primary)
                         }
 
                         Spacer()
-
-                        Button(action: onEditMemo) {
-                            Image(systemName: "pencil")
-                                .frame(width: 32, height: 32)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("メモを編集")
-
-                        Button(role: .destructive, action: onDelete) {
-                            Image(systemName: "trash")
-                                .frame(width: 32, height: 32)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("削除")
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -159,6 +142,31 @@ public struct VoucherCardView: View {
                     expanded.toggle()
                 }
             }
+        }
+        .contextMenu {
+            cardMenuItems
+        }
+    }
+
+    @ViewBuilder
+    private var cardMenuItems: some View {
+        Button(action: onRefresh) {
+            Label("残高を更新", systemImage: "arrow.clockwise")
+        }
+        if voucher.barcode13 != nil {
+            Button(action: onShowBarcode) {
+                Label("バーコードを表示", systemImage: "barcode")
+            }
+        }
+        Button(action: onRevealCode) {
+            Label("ご優待番号を表示", systemImage: "eye")
+        }
+        Button(action: onEditMemo) {
+            Label("メモを編集", systemImage: "pencil")
+        }
+        Divider()
+        Button(role: .destructive, action: onDelete) {
+            Label("削除", systemImage: "trash")
         }
     }
 

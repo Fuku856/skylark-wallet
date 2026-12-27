@@ -22,6 +22,7 @@ struct SkylarkWalletApp: App {
             .preferredColorScheme(settings.themeMode.colorScheme)
             .tint(SkylarkColors.primary)
             .onAppear {
+                AppPrivacyShield.shared.install()
                 container.lockViewModel.refreshCapability()
                 container.lockViewModel.unlockIfDisabled(biometricLock: settings.biometricLock)
             }

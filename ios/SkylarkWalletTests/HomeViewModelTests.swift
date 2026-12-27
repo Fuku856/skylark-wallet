@@ -1,4 +1,5 @@
 @testable import SkylarkWallet
+import CryptoKit
 import XCTest
 
 final class HomeViewModelTests: XCTestCase {
@@ -73,5 +74,42 @@ final class HomeViewModelTests: XCTestCase {
         )
         let state = HomeUiState.make(vouchers: [expired, used], unreadable: 0, now: now)
         XCTAssertFalse(state.hasBarcode)
+    }
+
+    @MainActor
+    func testObserveVouchersReflectsSavedLookupBalance() async throws {
+        let db = try AppDatabase.inMemory()
+        let cipher = KeychainAeadCipher(key: SymmetricKey(size: .bits256))
+        let repo = VoucherRepository(database: db, cipher: cipher)
+        let vm = HomeViewModel(
+            repository: repo,
+            registerVoucher: RegisterVoucherUseCase(repository: repo),
+            deleteVoucher: DeleteVoucherUseCase(repository: repo)
+        )
+        vm.startObserving()
+
+        let added = try await repo.add(code9: "ABC123XYZ", memo: "テスト券")
+        let futureExpiry = Voucher.currentTimeMillis() + 30 * Voucher.dayMillis
+        try await repo.saveResult(
+            id: added.id,
+            result: VoucherResult(
+                balance: 1000,
+                barcode13: "6674577439187",
+                expiryAt: futureExpiry,
+                balanceCheckedAt: Voucher.currentTimeMillis()
+            ),
+            html: "<html></html>"
+        )
+
+        for _ in 0..<20 {
+            if vm.state.total == 1000 && vm.state.active.first?.balance == 1000 {
+                break
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        XCTAssertEqual(vm.state.total, 1000)
+        XCTAssertEqual(vm.state.active.first?.balance, 1000)
+        XCTAssertTrue(vm.state.hasBarcode)
     }
 }

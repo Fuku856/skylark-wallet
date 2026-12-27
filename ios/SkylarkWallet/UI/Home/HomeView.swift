@@ -17,6 +17,7 @@ public struct HomeView: View {
     @State private var revealed = false
     @State private var showAdd = false
     @State private var showSecretSettings = false
+    @State private var didTriggerSettingsLongPress = false
     @State private var editingVoucher: Voucher?
     @State private var editingMemo = ""
     @State private var deletingVoucher: Voucher?
@@ -80,31 +81,37 @@ public struct HomeView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                // 長押しで裏設定を開く
-                Image(systemName: "gearshape")
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
-                    .onTapGesture {
-                        onOpenSettings()
+                // 標準ツールバーボタン（iOS 26 で標準 Liquid Glass 適用）。長押しで裏設定を開く
+                Button {
+                    if didTriggerSettingsLongPress {
+                        didTriggerSettingsLongPress = false
+                        return
                     }
-                    .onLongPressGesture(minimumDuration: 0.5) {
+                    onOpenSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                        didTriggerSettingsLongPress = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         showSecretSettings = true
                     }
-                    .accessibilityLabel("設定")
-                    .accessibilityAddTraits(.isButton)
+                )
+                .accessibilityLabel("設定")
             }
         }
         .task {
             viewModel.startObserving()
         }
-        .onChange(of: state.loading) { _, loading in
+        .onAppear {
+            if !state.loading {
+                revealed = true
+            }
+        }
+        .onChange(of: state.loading, initial: true) { _, loading in
             if !loading && !revealed {
-                DispatchQueue.main.async {
-                    revealed = true
-                }
+                revealed = true
             }
         }
         .task(id: batchImport.sharedText) {
@@ -341,52 +348,49 @@ public struct HomeView: View {
     }
 
     private var floatingToolbar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 4) {
-                Button {
-                    showAdd = true
-                } label: {
-                    Label("追加", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                }
-                .foregroundStyle(SkylarkColors.primary)
+        SkylarkGlassContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                HStack(spacing: 4) {
+                    Button {
+                        showAdd = true
+                    } label: {
+                        Label("追加", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SkylarkColors.primary)
 
-                Button {
-                    onRefreshAll()
-                } label: {
-                    Label("更新", systemImage: "arrow.clockwise")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                    Button {
+                        onRefreshAll()
+                    } label: {
+                        Label("更新", systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(state.active.isEmpty ? Color.secondary : SkylarkColors.primary)
+                    .disabled(state.active.isEmpty)
                 }
-                .foregroundStyle(state.active.isEmpty ? Color.secondary : SkylarkColors.primary)
-                .disabled(state.active.isEmpty)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(
-                Capsule()
-                    .fill(.regularMaterial)
-                    .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
-            )
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .skylarkGlassCapsule(interactive: true)
 
-            if state.hasBarcode {
-                Button {
-                    onOpenBarcode(nil)
-                } label: {
-                    Image(systemName: "barcode.viewfinder")
-                        .font(.title2)
-                        .foregroundStyle(SkylarkColors.onPrimary)
-                        .frame(width: 56, height: 56)
-                        .background(
-                            Circle()
-                                .fill(SkylarkColors.primary)
-                                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-                        )
+                if state.hasBarcode {
+                    Button {
+                        onOpenBarcode(nil)
+                    } label: {
+                        Image(systemName: "barcode.viewfinder")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(SkylarkColors.onPrimary)
+                            .frame(width: 56, height: 56)
+                    }
+                    .buttonStyle(.plain)
+                    .skylarkGlassCircle(tint: SkylarkColors.primary, interactive: true)
+                    .accessibilityLabel("バーコード")
                 }
-                .accessibilityLabel("バーコード")
             }
         }
         .padding(.bottom, 16)

@@ -97,7 +97,7 @@ public struct ToastBannerOverlay: View {
                             center.dismiss()
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(SkylarkColors.primaryContainer)
+                        .foregroundStyle(SkylarkColors.primary)
                     }
                 }
                 .padding(.horizontal, 16)
