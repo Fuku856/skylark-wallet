@@ -101,11 +101,8 @@ final class HomeViewModelTests: XCTestCase {
             html: "<html></html>"
         )
 
-        for _ in 0..<20 {
-            if vm.state.total == 1000 && vm.state.active.first?.balance == 1000 {
-                break
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        await waitUntil(description: "observed voucher balance reflected") {
+            vm.state.total == 1000 && vm.state.active.first?.balance == 1000
         }
 
         XCTAssertEqual(vm.state.total, 1000)
