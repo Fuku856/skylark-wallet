@@ -89,30 +89,37 @@ jobs:
               kill "$BOOT_PID" 2>/dev/null || true
               wait "$BOOT_PID" 2>/dev/null || true
             fi
+            xcrun simctl shutdown "$UDID" 2>/dev/null || true
           }
           trap cleanup EXIT
 
-          # 初回起動の simctl boot 自体が約1分以上ブロックするため、バックグラウンドで起動しつつビルドを先に進める
+          # 初回起動の simctl boot 自体が約1分以上ブロックするため、バックグラウンドで起動しつつビルドを先に進める。
+          # -destination に id=$UDID を渡すと起動中 Simulator の待機でビルド開始がブロックされるため、
+          # build-for-testing は generic/platform=iOS Simulator (arm64 単一) で独立実行する。
           (xcrun simctl boot "$UDID" || true) &
           BOOT_PID=$!
 
           xcodebuild build-for-testing \
             -project ios/SkylarkWallet.xcodeproj \
             -scheme SkylarkWallet \
-            -destination "id=$UDID" \
+            -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -clonedSourcePackagesDirPath ios/SourcePackages
+            -clonedSourcePackagesDirPath ios/SourcePackages \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            ENABLE_DEBUG_DYLIB=NO \
+            ENABLE_PREVIEWS=NO
 
           wait "$BOOT_PID" || true
           BOOT_PID=""
           xcrun simctl bootstatus "$UDID" -b
 
+          XCTESTRUN=$(find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 1 -name '*.xctestrun' | head -n 1)
+          test -n "$XCTESTRUN"
+
           xcodebuild test-without-building \
-            -project ios/SkylarkWallet.xcodeproj \
-            -scheme SkylarkWallet \
-            -destination "id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -clonedSourcePackagesDirPath ios/SourcePackages \
+            -xctestrun "$XCTESTRUN" \
+            -destination "id=$UDID,arch=arm64" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 60 \
