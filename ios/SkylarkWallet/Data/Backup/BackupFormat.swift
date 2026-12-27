@@ -90,8 +90,8 @@ public enum BackupFormat {
         guard bytes[4] == version, bytes[5] == kdfPbkdf2Sha256 else {
             throw BackupError.unsupportedVersion
         }
-        let iterBE: Int32 = bytes[6..<10].reduce(0) { ($0 << 8) | Int32($1) }
-        let iterations = Int(iterBE)
+        let rawIter: UInt32 = bytes[6..<10].reduce(0) { ($0 << 8) | UInt32($1) }
+        let iterations = Int(Int32(bitPattern: rawIter))
         guard (minIterations...maxIterations).contains(iterations) else {
             throw BackupError.notBackupFile
         }
@@ -118,19 +118,20 @@ public enum BackupFormat {
     }
 
     private static func deriveKey(password: String, salt: Data, iterations: Int) throws -> SymmetricKey {
-        let passwordData = Data(password.utf8)
+        var passwordBytes = [UInt8](password.utf8)
         var derived = [UInt8](repeating: 0, count: keySize)
         defer {
-            for i in derived.indices { derived[i] = 0 }
+            secureZero(&derived)
+            secureZero(&passwordBytes)
         }
-        let status = passwordData.withUnsafeBytes { pwdPtr -> Int32 in
+        let status = passwordBytes.withUnsafeBufferPointer { pwdPtr -> Int32 in
             salt.withUnsafeBytes { saltPtr -> Int32 in
-                let pwdBase = pwdPtr.bindMemory(to: Int8.self).baseAddress
+                let pwdBase = pwdPtr.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: Int8.self) }
                 let saltBase = saltPtr.bindMemory(to: UInt8.self).baseAddress
                 return CCKeyDerivationPBKDF(
                     CCPBKDFAlgorithm(kCCPBKDF2),
                     pwdBase,
-                    passwordData.count,
+                    passwordBytes.count,
                     saltBase,
                     salt.count,
                     CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
@@ -144,6 +145,16 @@ public enum BackupFormat {
             throw BackupError.wrongPasswordOrCorrupted
         }
         return SymmetricKey(data: derived)
+    }
+
+    private static func secureZero(_ buffer: inout [UInt8]) {
+        guard !buffer.isEmpty else { return }
+        let count = buffer.count
+        buffer.withUnsafeMutableBytes { ptr in
+            if let base = ptr.baseAddress {
+                _ = memset_s(base, count, 0, count)
+            }
+        }
     }
 
     private static func randomData(count: Int) throws -> Data {

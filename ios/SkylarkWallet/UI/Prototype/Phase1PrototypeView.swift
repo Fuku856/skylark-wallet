@@ -22,10 +22,22 @@ private struct BackupDocument: FileDocument {
     }
 }
 
+private struct ExportedPasswordItem: Identifiable {
+    let id = UUID()
+    let password: String
+    let count: Int
+}
+
 /// Phase 1 実機検証用プロトタイプ画面。
 /// Phase 2〜3 で本番の HomeView / BarcodeView / SettingsView 等に置き換える。
 public struct Phase1PrototypeView: View {
+    private enum Field: Hashable {
+        case code
+        case memo
+    }
+
     @Bindable private var container: AppContainer
+    @FocusState private var focusedField: Field?
     @State private var vouchers: [Voucher] = []
     @State private var inputCode = ""
     @State private var inputMemo = ""
@@ -39,9 +51,14 @@ public struct Phase1PrototypeView: View {
     @State private var showingExporter = false
     @State private var exportDocument = BackupDocument(data: Data())
     @State private var exportFilename = BackupManager.defaultFilename()
-    @State private var exportedPassword: String?
+    @State private var pendingExportedPassword: ExportedPasswordItem?
+    @State private var displayedExportedPassword: ExportedPasswordItem?
 
     @State private var selectedBarcodeVoucher: Voucher?
+
+    private var disableScreenshotProtection: Bool {
+        container.settingsRepository.settings.disableScreenshotProtection
+    }
 
     public init(container: AppContainer) {
         self.container = container
@@ -81,23 +98,36 @@ public struct Phase1PrototypeView: View {
                                 set: { container.settingsRepository.setDisableScreenshotProtection($0) }
                             )
                         )
+                        let diag = SecureScreenDiagnostics.shared
+                        Text("保護状態: \(diag.lastCanvasClassName) / スクショ検知: \(diag.screenshotDetectedCount)回")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
 
                     Section("9桁コード登録（単一 / 貼付抽出）") {
                         TextField("9桁の英数字（ハイフン可）", text: $inputCode)
+                            .focused($focusedField, equals: .code)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .onSubmit { focusedField = nil }
                         TextField("メモ（任意）", text: $inputMemo)
+                            .focused($focusedField, equals: .memo)
+                            .submitLabel(.done)
+                            .onSubmit { focusedField = nil }
                         HStack {
                             Button("登録して照会") {
+                                focusedField = nil
                                 Task { await addSingle(andRefresh: true) }
                             }
                             .buttonStyle(.borderedProminent)
                             Button("登録のみ") {
+                                focusedField = nil
                                 Task { await addSingle(andRefresh: false) }
                             }
                             .buttonStyle(.bordered)
                             Button("貼付抽出") {
+                                focusedField = nil
                                 Task { await pasteAndExtract() }
                             }
                             .buttonStyle(.bordered)
@@ -106,9 +136,11 @@ public struct Phase1PrototypeView: View {
 
                     Section("バックアップ（Android .skwb 互換）") {
                         Button("バックアップから復元（.skwb）") {
+                            focusedField = nil
                             showingImporter = true
                         }
                         Button("バックアップを作成（.skwb）") {
+                            focusedField = nil
                             Task { await prepareExport() }
                         }
                     }
@@ -120,6 +152,7 @@ public struct Phase1PrototypeView: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             Button("すべて更新（期限の近い順・5秒間隔）") {
+                                focusedField = nil
                                 container.refreshViewModel.refreshAll()
                             }
                             ForEach(vouchers) { voucher in
@@ -152,17 +185,20 @@ public struct Phase1PrototypeView: View {
                                     }
                                     HStack(spacing: 12) {
                                         Button("照会") {
+                                            focusedField = nil
                                             container.refreshViewModel.refreshOne(voucherId: voucher.id)
                                         }
                                         .buttonStyle(.bordered)
                                         if voucher.barcode13 != nil {
                                             Button("バーコード") {
+                                                focusedField = nil
                                                 selectedBarcodeVoucher = voucher
                                             }
                                             .buttonStyle(.bordered)
                                         }
                                         Spacer()
                                         Button("削除", role: .destructive) {
+                                            focusedField = nil
                                             Task { try? await container.deleteVoucher(id: voucher.id) }
                                         }
                                     }
@@ -179,12 +215,17 @@ public struct Phase1PrototypeView: View {
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .navigationTitle("Skylark Wallet (iOS P1)")
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("完了") {
+                            focusedField = nil
+                        }
+                    }
+                }
             }
-            .secureScreen(
-                active: selectedBarcodeVoucher != nil || exportedPassword != nil,
-                disableScreenshotProtection: container.settingsRepository.settings.disableScreenshotProtection
-            )
 
             if let active = container.refreshViewModel.activeState {
                 LookupOverlayView(
@@ -205,7 +246,7 @@ public struct Phase1PrototypeView: View {
                 )
                 .secureScreen(
                     active: true,
-                    disableScreenshotProtection: container.settingsRepository.settings.disableScreenshotProtection
+                    disableScreenshotProtection: disableScreenshotProtection
                 )
             }
         }
@@ -214,21 +255,8 @@ public struct Phase1PrototypeView: View {
                 vouchers = list.sorted(by: Voucher.expiryOrder)
             }
         }
-        .onChange(of: container.refreshViewModel.latestEvent) { _, event in
-            guard let event else { return }
-            switch event {
-            case let .updated(voucher, balance):
-                statusMessage = "\(voucher.memo.isEmpty ? "優待券" : voucher.memo) の残高を更新しました（\(balance)円）"
-            case let .batchFinished(succeeded, total):
-                statusMessage = "\(succeeded) / \(total) 枚を更新しました"
-            case let .failed(message, detail, _, _):
-                statusMessage = [message, detail].compactMap { $0 }.joined(separator: "\n")
-            case .openOfficial:
-                statusMessage = "公式画面表示（Phase 3 で実装予定）"
-            case .termsRequired:
-                statusMessage = "照会するには上の「サイトの利用規約に同意する」を ON にしてください。"
-            }
-            container.refreshViewModel.consumeEvent()
+        .onChange(of: container.refreshViewModel.pendingEvents) { _, _ in
+            drainEvents()
         }
         .fileImporter(
             isPresented: $showingImporter,
@@ -251,9 +279,12 @@ public struct Phase1PrototypeView: View {
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
             Button("復元") {
-                Task { await performImport() }
+                let password = importPassword
+                importPassword = ""
+                Task { await performImport(password: password) }
             }
             Button("キャンセル", role: .cancel) {
+                importPassword = ""
                 pendingImportUrl = nil
             }
         } message: {
@@ -265,24 +296,49 @@ public struct Phase1PrototypeView: View {
             contentType: .skylarkBackup,
             defaultFilename: exportFilename
         ) { result in
+            // 書き出し完了・キャンセルを問わずメモリ上の暗号化バイナリ参照を即クリアする
+            exportDocument = BackupDocument(data: Data())
             switch result {
             case .success:
-                statusMessage = "バックアップを書き出しました。表示されたパスワードを控えてください。"
+                statusMessage = "バックアップを書き出しました。表示されるパスワードを控えてください。"
+                displayedExportedPassword = pendingExportedPassword
+                pendingExportedPassword = nil
             case let .failure(error):
-                exportedPassword = nil
+                pendingExportedPassword = nil
                 statusMessage = "書き出しに失敗しました: \(error.localizedDescription)"
             }
         }
-        .alert(
-            "パスワードを控えてください",
-            isPresented: Binding(
-                get: { exportedPassword != nil && !showingExporter },
-                set: { if !$0 { exportedPassword = nil } }
+        .sheet(item: $displayedExportedPassword) { item in
+            NavigationStack {
+                VStack(spacing: 20) {
+                    Text("\(item.count) 枚の優待券を保存しました。\n復元するときに次のパスワードが必要です。")
+                        .font(.body)
+                        .multilineTextAlignment(.center)
+                    Text(item.password)
+                        .font(.title3.monospaced().bold())
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    Text("パスワードはこの画面でしか表示できません。紙に書き留め、ファイルとは別に保管してください。移行が終わったらファイルとメモは削除・処分してください。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("パスワードを書き留めました") {
+                        displayedExportedPassword = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(24)
+                .navigationTitle("パスワードを控えてください")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .interactiveDismissDisabled()
+            .secureScreen(
+                active: true,
+                disableScreenshotProtection: disableScreenshotProtection
             )
-        ) {
-            Button("書き留めました") { exportedPassword = nil }
-        } message: {
-            Text("\(exportedPassword ?? "")\n\nこの画面を閉じると再表示できません。")
         }
         .sheet(item: $selectedBarcodeVoucher) { voucher in
             NavigationStack {
@@ -307,6 +363,28 @@ public struct Phase1PrototypeView: View {
                     }
                 }
             }
+            .secureScreen(
+                active: true,
+                disableScreenshotProtection: disableScreenshotProtection
+            )
+        }
+    }
+
+    private func drainEvents() {
+        while let event = container.refreshViewModel.latestEvent {
+            switch event {
+            case let .updated(voucher, balance):
+                statusMessage = "\(voucher.memo.isEmpty ? "優待券" : voucher.memo) の残高を更新しました（\(balance)円）"
+            case let .batchFinished(succeeded, total):
+                statusMessage = "\(succeeded) / \(total) 枚を更新しました"
+            case let .failed(message, detail, _, _):
+                statusMessage = [message, detail].compactMap { $0 }.joined(separator: "\n")
+            case .openOfficial:
+                statusMessage = "公式画面表示（Phase 3 で実装予定）"
+            case .termsRequired:
+                statusMessage = "照会するには上の「サイトの利用規約に同意する」を ON にしてください。"
+            }
+            container.refreshViewModel.consumeEvent()
         }
     }
 
@@ -346,22 +424,33 @@ public struct Phase1PrototypeView: View {
     }
 
     private func prepareExport() async {
+        let authResult = await BiometricAuth.authenticate(reason: "バックアップを作成するための本人確認")
+        switch authResult {
+        case .success:
+            break
+        case .failure(.cancelled):
+            return
+        case let .failure(.unavailable(message)), let .failure(.failed(message)):
+            statusMessage = message
+            return
+        }
+
         do {
             let exported = try await container.backupManager.createExportData()
             exportDocument = BackupDocument(data: exported.data)
             exportFilename = BackupManager.defaultFilename()
-            exportedPassword = exported.password
+            pendingExportedPassword = ExportedPasswordItem(password: exported.password, count: exported.count)
             showingExporter = true
         } catch {
             statusMessage = "バックアップ作成に失敗しました: \(DebugLog.causeChain(error))"
         }
     }
 
-    private func performImport() async {
+    private func performImport(password: String) async {
         guard let url = pendingImportUrl else { return }
         pendingImportUrl = nil
         do {
-            let summary = try await container.backupManager.importBackup(from: url, password: importPassword)
+            let summary = try await container.backupManager.importBackup(from: url, password: password)
             statusMessage = "復元完了: 追加 \(summary.added)件 / 重複 \(summary.skippedDuplicate)件 / 不正 \(summary.skippedInvalid)件"
         } catch let error as BackupError {
             switch error {

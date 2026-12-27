@@ -86,6 +86,7 @@ final class CodeExtractorTests: XCTestCase {
         XCTAssertEqual(CodeExtractor.extract("詳細（https://example.com/foo）ABC-123-XYZ"), ["ABC123XYZ"])
         XCTAssertEqual(CodeExtractor.extract("https://www.skylarkyutaiken.com/ご優待番号:ABC-123-XYZ"), ["ABC123XYZ"])
         XCTAssertEqual(CodeExtractor.extract("https://example.com/foo：ABC-123-XYZ"), ["ABC123XYZ"])
+        XCTAssertEqual(CodeExtractor.extract("\"https://example.com/foo\"ABC-123-XYZ"), ["ABC123XYZ"])
     }
 
     func testReturnsEmptyListForBlankText() {

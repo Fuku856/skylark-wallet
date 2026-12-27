@@ -24,10 +24,18 @@ public final class AppDatabase: Sendable {
             try fm.createDirectory(at: dbDir, withIntermediateDirectories: true)
         }
         try excludeFromBackup(url: dbDir)
+        try? fm.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: dbDir.path
+        )
 
         let dbURL = dbDir.appendingPathComponent("skylark_wallet.sqlite")
         let queue = try DatabaseQueue(path: dbURL.path)
         try? excludeFromBackup(url: dbURL)
+        try? fm.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: dbURL.path
+        )
         return try AppDatabase(dbQueue: queue)
     }
 

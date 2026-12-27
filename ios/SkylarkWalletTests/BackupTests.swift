@@ -187,6 +187,13 @@ final class BackupFormatTests: XCTestCase {
             XCTAssertEqual($0 as? BackupError, .notBackupFile)
         }
 
+        // 0xFFFFFFFF のような負の Int32 ビットパターンでもクラッシュせず拒否する
+        var negative = [UInt8](try seal())
+        for i in 0..<4 { negative[6 + i] = 0xFF }
+        XCTAssertThrowsError(try BackupFormat.open(file: Data(negative), password: password)) {
+            XCTAssertEqual($0 as? BackupError, .notBackupFile)
+        }
+
         XCTAssertThrowsError(
             try BackupFormat.seal(plain: plain, password: password, iterations: BackupFormat.minIterations - 1)
         ) {

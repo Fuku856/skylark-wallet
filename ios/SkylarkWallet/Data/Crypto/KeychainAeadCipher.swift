@@ -62,7 +62,7 @@ public final class KeychainAeadCipher: StringCipher, @unchecked Sendable {
         guard status == errSecSuccess else {
             throw CipherError.keychainFailure(status)
         }
-        try saveKey(bytes)
+        try saveKeyOrReturnExisting(&bytes)
         return bytes
     }
 
@@ -85,7 +85,7 @@ public final class KeychainAeadCipher: StringCipher, @unchecked Sendable {
         return data
     }
 
-    private static func saveKey(_ data: Data) throws {
+    private static func saveKeyOrReturnExisting(_ data: inout Data) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -94,6 +94,10 @@ public final class KeychainAeadCipher: StringCipher, @unchecked Sendable {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
+        if status == errSecDuplicateItem, let existing = try loadKey() {
+            data = existing
+            return
+        }
         guard status == errSecSuccess else {
             throw CipherError.keychainFailure(status)
         }

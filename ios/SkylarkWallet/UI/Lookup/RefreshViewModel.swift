@@ -105,7 +105,8 @@ public final class RefreshViewModel {
     public static let batchIntervalNanoseconds: UInt64 = 5_000_000_000
 
     public private(set) var activeState: ActiveState?
-    public private(set) var latestEvent: Event?
+    public private(set) var pendingEvents: [Event] = []
+    public var latestEvent: Event? { pendingEvents.first }
     public private(set) var termsAgreed: Bool = false
 
     public var isActive: Bool { activeState != nil }
@@ -139,7 +140,13 @@ public final class RefreshViewModel {
     private var isBusy: Bool { isActive || startingTask != nil }
 
     public func consumeEvent() {
-        latestEvent = nil
+        if !pendingEvents.isEmpty {
+            pendingEvents.removeFirst()
+        }
+    }
+
+    private func emit(_ event: Event) {
+        pendingEvents.append(event)
     }
 
     public func refreshOne(voucherId: String, official: Bool = false) {
@@ -180,7 +187,7 @@ public final class RefreshViewModel {
                 .filter { $0.isRefreshTarget(now: now) }
                 .sorted(by: Voucher.expiryOrder)
             guard !targets.isEmpty else {
-                self.latestEvent = .failed(message: "更新できる優待券がありません")
+                self.emit(.failed(message: "更新できる優待券がありません"))
                 return
             }
             self.begin(mode: .batch, queue: targets, startIndex: 0)
@@ -194,7 +201,7 @@ public final class RefreshViewModel {
 
     private func begin(mode newMode: Mode, queue newQueue: [Voucher], startIndex: Int, startSucceeded: Int = 0) {
         guard isTermsAgreedProvider() else {
-            latestEvent = .termsRequired
+            emit(.termsRequired)
             return
         }
         termsAgreed = true
@@ -264,7 +271,7 @@ public final class RefreshViewModel {
                 return
             } catch {
                 DebugLog.error("lookup", "save failed", error: error)
-                self.latestEvent = .failed(message: "照会に失敗しました。", batchProgress: self.batchProgress())
+                self.emit(.failed(message: "照会に失敗しました。", batchProgress: self.batchProgress()))
                 self.finish(notify: false)
             }
         }
@@ -279,10 +286,10 @@ public final class RefreshViewModel {
             case .batch:
                 break
             case .single:
-                latestEvent = .updated(voucher: target, balance: result.balance)
+                emit(.updated(voucher: target, balance: result.balance))
             case .official:
-                latestEvent = .updated(voucher: target, balance: result.balance)
-                latestEvent = .openOfficial(voucherId: target.id)
+                emit(.updated(voucher: target, balance: result.balance))
+                emit(.openOfficial(voucherId: target.id))
             }
             await next(afterSubmit: true)
 
@@ -295,7 +302,7 @@ public final class RefreshViewModel {
 
         case let .invalidCode(message):
             DebugLog.log("lookup", "outcome=invalid_code")
-            latestEvent = .failed(message: "ご優待番号が無効です。", detail: message)
+            emit(.failed(message: "ご優待番号が無効です。", detail: message))
             if mode == .batch {
                 await next(afterSubmit: true)
             } else {
@@ -304,7 +311,7 @@ public final class RefreshViewModel {
 
         case .suspended:
             DebugLog.log("lookup", "outcome=suspended")
-            latestEvent = .failed(message: "サイトがこのご優待番号の取り扱いを一時停止しています。券に表示したサイトの案内をご確認ください。")
+            emit(.failed(message: "サイトがこのご優待番号の取り扱いを一時停止しています。券に表示したサイトの案内をご確認ください。"))
             if mode == .batch {
                 await next(afterSubmit: true)
             } else {
@@ -313,12 +320,12 @@ public final class RefreshViewModel {
 
         case .maintenance:
             DebugLog.log("lookup", "outcome=maintenance")
-            latestEvent = .failed(message: "サイトがメンテナンス中です。時間をおいてお試しください。", batchProgress: batchProgress())
+            emit(.failed(message: "サイトがメンテナンス中です。時間をおいてお試しください。", batchProgress: batchProgress()))
             finish(notify: false)
 
         case .parseFailure:
             DebugLog.log("lookup", "outcome=parse_failure")
-            latestEvent = .failed(message: "結果を読み取れませんでした。サイトの仕様が変わった可能性があります。", batchProgress: batchProgress())
+            emit(.failed(message: "結果を読み取れませんでした。サイトの仕様が変わった可能性があります。", batchProgress: batchProgress()))
             finish(notify: false)
         }
     }
@@ -331,26 +338,26 @@ public final class RefreshViewModel {
         switch problem {
         case .network:
             retryPoint = RetryPoint(mode: mode, queue: queue, index: index, succeeded: succeeded)
-            latestEvent = .failed(
+            emit(.failed(
                 message: "通信できませんでした。電波の状態を確認してください。",
                 canRetry: true,
                 batchProgress: progress
-            )
+            ))
         case .maintenance:
-            latestEvent = .failed(
+            emit(.failed(
                 message: "サイトがメンテナンス中です。時間をおいてお試しください。",
                 batchProgress: progress
-            )
+            ))
         case .rateLimited:
-            latestEvent = .failed(
+            emit(.failed(
                 message: "アクセスが一時的に制限されています。しばらく時間を置いてお試しください。",
                 batchProgress: progress
-            )
+            ))
         case .unexpected:
-            latestEvent = .failed(
+            emit(.failed(
                 message: "結果を読み取れませんでした。サイトの仕様が変わった可能性があります。",
                 batchProgress: progress
-            )
+            ))
         }
         finish(notify: false)
     }
@@ -366,6 +373,8 @@ public final class RefreshViewModel {
 
     /// 照会を中止する。
     public func cancel() {
+        startingTask?.cancel()
+        startingTask = nil
         guard isActive else { return }
         task?.cancel()
         finish(notify: mode == .batch && succeeded > 0)
@@ -387,7 +396,7 @@ public final class RefreshViewModel {
 
     private func finish(notify: Bool) {
         if notify {
-            latestEvent = .batchFinished(succeeded: succeeded, total: queue.count)
+            emit(.batchFinished(succeeded: succeeded, total: queue.count))
         }
         activeState = nil
         queue = []

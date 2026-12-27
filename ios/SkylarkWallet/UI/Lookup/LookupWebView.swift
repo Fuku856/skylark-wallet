@@ -22,6 +22,41 @@ public struct LookupPageCallbacks {
     }
 }
 
+/// セッション掃除の非同期完了と次回照会の load() 開始が競合しないよう直列化する。
+private final class LookupSessionCleaner {
+    static let shared = LookupSessionCleaner()
+
+    private var pendingCompletions: [() -> Void] = []
+    private var isClearing = false
+
+    func clearSessionData() {
+        let types: Set<String> = [
+            WKWebsiteDataTypeCookies,
+            WKWebsiteDataTypeLocalStorage,
+            WKWebsiteDataTypeSessionStorage,
+            WKWebsiteDataTypeIndexedDBDatabases,
+        ]
+        isClearing = true
+        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isClearing = false
+                let callbacks = self.pendingCompletions
+                self.pendingCompletions.removeAll()
+                callbacks.forEach { $0() }
+            }
+        }
+    }
+
+    func runWhenReady(_ action: @escaping () -> Void) {
+        if isClearing {
+            pendingCompletions.append(action)
+        } else {
+            action()
+        }
+    }
+}
+
 /// サイトの入力画面を開き、loadKey が変わるたびに開き直す。
 /// 画面から外れたら Cookie と DOM ストレージのみを消去し、公開静的ファイルの HTTP キャッシュは温存する。
 public struct LookupWebView: UIViewRepresentable {
@@ -49,6 +84,7 @@ public struct LookupWebView: UIViewRepresentable {
 
         let webView = ObservingWKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = false
         webView.onWidthChanged = { [weak coordinator = context.coordinator] in
             coordinator?.updateAnchorScale()
@@ -72,18 +108,14 @@ public struct LookupWebView: UIViewRepresentable {
         coordinator.release()
         webView.stopLoading()
         webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.loadHTMLString("", baseURL: nil)
         Self.clearSessionData()
     }
 
     /// 公開静的ファイルの HTTP キャッシュを残し、Cookie と DOM ストレージだけを削除する。
     public static func clearSessionData() {
-        let types: Set<String> = [
-            WKWebsiteDataTypeCookies,
-            WKWebsiteDataTypeLocalStorage,
-            WKWebsiteDataTypeSessionStorage,
-            WKWebsiteDataTypeIndexedDBDatabases,
-        ]
-        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {}
+        LookupSessionCleaner.shared.clearSessionData()
     }
 }
 
@@ -101,7 +133,7 @@ private final class ObservingWKWebView: WKWebView {
 }
 
 /// 入力画面での自動操作を行うコーディネータ。JS ブリッジ（WKScriptMessageHandler）は使わない。
-public final class LookupPageDriver: NSObject, WKNavigationDelegate {
+public final class LookupPageDriver: NSObject, WKNavigationDelegate, WKUIDelegate {
     private static let pollInterval: TimeInterval = 0.5
     private static let pageTimeout: TimeInterval = 30.0
     private static let resultImageBlockRuleId = "skylark-block-result-images"
@@ -165,8 +197,12 @@ public final class LookupPageDriver: NSObject, WKNavigationDelegate {
         scheduleTimeout()
 
         guard let webView, let url = URL(string: LookupHost.inputUrl) else { return }
+        let gen = generation
         webView.stopLoading()
-        webView.load(URLRequest(url: url))
+        LookupSessionCleaner.shared.runWhenReady { [weak self, weak webView] in
+            guard let self, let webView, gen == self.generation, !self.failed else { return }
+            webView.load(URLRequest(url: url))
+        }
     }
 
     func release() {
@@ -181,6 +217,19 @@ public final class LookupPageDriver: NSObject, WKNavigationDelegate {
               LookupHost.isAllowed(webView.url?.absoluteString)
         else { return }
         webView.evaluateJavaScript(LookupScript.updateAnchorScale(viewWidthPt: currentWidthPt()), completionHandler: nil)
+    }
+
+    // MARK: - WKUIDelegate
+
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        // 新規ウィンドウ（target="_blank" 等）は開かせない
+        DebugLog.log("lookup", "blocked new window request")
+        return nil
     }
 
     // MARK: - WKNavigationDelegate
@@ -383,11 +432,19 @@ public final class LookupPageDriver: NSObject, WKNavigationDelegate {
             completion(nil)
             return
         }
+        let isHttps = targetUrl.scheme?.lowercased() == "https"
+        let targetPath = targetUrl.path.isEmpty ? "/" : targetUrl.path
+        let now = Date()
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
             let header = cookies
                 .filter { cookie in
+                    if let expires = cookie.expiresDate, expires < now { return false }
+                    if cookie.isSecure && !isHttps { return false }
                     let domain = cookie.domain.lowercased()
-                    return domain == host || (domain.hasPrefix(".") && host.hasSuffix(domain)) || host.hasSuffix(".\(domain)")
+                    let domainMatch = domain == host || (domain.hasPrefix(".") && host.hasSuffix(domain)) || host.hasSuffix(".\(domain)")
+                    guard domainMatch else { return false }
+                    let path = cookie.path.isEmpty ? "/" : cookie.path
+                    return path == "/" || targetPath == path || targetPath.hasPrefix(path.hasSuffix("/") ? path : "\(path)/")
                 }
                 .map { "\($0.name)=\($0.value)" }
                 .joined(separator: "; ")

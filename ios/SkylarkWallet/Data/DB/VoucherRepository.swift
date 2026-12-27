@@ -215,36 +215,40 @@ public final class VoucherRepository: VoucherRepositoryProtocol, @unchecked Send
     }
 
     public func importBackup(_ entries: [VoucherBackup]) async throws -> ImportSummary {
-        var known = Set(await getVouchers().map(\.code9))
-        var duplicate = 0
-        var invalid = 0
-        var toInsert: [VoucherRecord] = []
+        let cipher = self.cipher
+        let summary = try await database.dbQueue.write { db -> ImportSummary in
+            let existingRecords = try VoucherRecord.fetchAll(db)
+            var known = Set(existingRecords.compactMap { record -> String? in
+                try? cipher.decrypt(record.encryptedCode9, associatedData: record.id)
+            })
+            var duplicate = 0
+            var invalid = 0
+            var added = 0
 
-        for entry in entries {
-            if !CodeNormalizer.isValid(entry.code9) {
-                invalid += 1
-                continue
-            }
-            if !known.insert(entry.code9).inserted {
-                duplicate += 1
-                continue
-            }
-            let id = UUID().uuidString.lowercased()
-            let encCode = try cipher.encrypt(entry.code9, associatedData: id)
-            let encBarcode: String?
-            if let bc = entry.barcode13, Ean13.isValid(bc) {
-                encBarcode = try cipher.encrypt(bc, associatedData: id)
-            } else {
-                encBarcode = nil
-            }
-            let encHtml: String?
-            if let html = entry.resultHtml {
-                encHtml = try cipher.encrypt(html, associatedData: id)
-            } else {
-                encHtml = nil
-            }
-            toInsert.append(
-                VoucherRecord(
+            for entry in entries {
+                if !CodeNormalizer.isValid(entry.code9) {
+                    invalid += 1
+                    continue
+                }
+                if !known.insert(entry.code9).inserted {
+                    duplicate += 1
+                    continue
+                }
+                let id = UUID().uuidString.lowercased()
+                let encCode = try cipher.encrypt(entry.code9, associatedData: id)
+                let encBarcode: String?
+                if let bc = entry.barcode13, Ean13.isValid(bc) {
+                    encBarcode = try cipher.encrypt(bc, associatedData: id)
+                } else {
+                    encBarcode = nil
+                }
+                let encHtml: String?
+                if let html = entry.resultHtml {
+                    encHtml = try cipher.encrypt(html, associatedData: id)
+                } else {
+                    encHtml = nil
+                }
+                let record = VoucherRecord(
                     id: id,
                     encryptedCode9: encCode,
                     encryptedBarcode13: encBarcode,
@@ -256,16 +260,13 @@ public final class VoucherRepository: VoucherRepositoryProtocol, @unchecked Send
                     memo: MemoNormalizer.normalize(entry.memo),
                     createdAt: entry.createdAt
                 )
-            )
-        }
-
-        try await database.dbQueue.write { db in
-            for record in toInsert {
                 try record.insert(db)
+                added += 1
             }
+            return ImportSummary(added: added, skippedDuplicate: duplicate, skippedInvalid: invalid)
         }
-        DebugLog.log("voucher", "import added=\(toInsert.count) duplicate=\(duplicate) invalid=\(invalid)")
-        return ImportSummary(added: toInsert.count, skippedDuplicate: duplicate, skippedInvalid: invalid)
+        DebugLog.log("voucher", "import added=\(summary.added) duplicate=\(summary.skippedDuplicate) invalid=\(summary.skippedInvalid)")
+        return summary
     }
 
     private func isReadable(_ record: VoucherRecord) -> Bool {

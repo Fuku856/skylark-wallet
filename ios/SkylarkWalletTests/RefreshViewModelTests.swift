@@ -107,4 +107,36 @@ final class RefreshViewModelTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertFalse(vm.isActive)
     }
+
+    func testOfficialModeQueuesBothUpdatedAndOpenOfficialEvents() async {
+        let repo = InMemoryVoucherRepository()
+        let v = Voucher(id: "1", code9: "ABC123XYZ", createdAt: 1)
+        repo.items = [v]
+        let vm = RefreshViewModel(
+            repository: repo,
+            saveLookupResult: SaveLookupResultUseCase(repository: repo),
+            isTermsAgreed: { true },
+            intervalNanoseconds: 0
+        )
+        vm.refreshOne(voucherId: "1", official: true)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        vm.onInputReady()
+        vm.onSubmitting()
+
+        let resultHtml = """
+        <html><body>
+        <hgroup class="ticket"><p class="val">1,500円</p></hgroup>
+        <div class="bcode"><span>6674577439187</span></div>
+        </body></html>
+        """
+        vm.onResultPage(html: resultHtml, url: LookupHost.inputUrl, cookie: nil)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(vm.pendingEvents.count, 2)
+        XCTAssertEqual(vm.latestEvent, .updated(voucher: v, balance: 1500))
+        vm.consumeEvent()
+        XCTAssertEqual(vm.latestEvent, .openOfficial(voucherId: "1"))
+        vm.consumeEvent()
+        XCTAssertNil(vm.latestEvent)
+    }
 }

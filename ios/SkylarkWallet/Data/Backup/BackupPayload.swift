@@ -75,6 +75,9 @@ public enum BackupPayload {
 
     /// libz による GZIP 圧縮（windowBits = MAX_WBITS + 16）。
     public static func gzip(_ data: Data) throws -> Data {
+        guard data.count <= Int(UInt32.max) else {
+            throw BackupError.wrongPasswordOrCorrupted
+        }
         var stream = z_stream()
         let initStatus = deflateInit2_(
             &stream,
@@ -122,7 +125,7 @@ public enum BackupPayload {
 
     /// libz による GZIP 展開（展開サイズ上限付き）。
     public static func gunzip(_ data: Data, maxSize: Int = maxPlainSize) throws -> Data {
-        guard !data.isEmpty else {
+        guard !data.isEmpty, data.count <= Int(UInt32.max) else {
             throw BackupError.wrongPasswordOrCorrupted
         }
         var stream = z_stream()
@@ -159,6 +162,9 @@ public enum BackupPayload {
                         if let base = bufPtr.baseAddress {
                             output.append(base, count: produced)
                         }
+                    } else if status == Z_OK && stream.avail_in == 0 {
+                        // 入力が尽きているのに進捗がない不正ストリームでの無限ループを防ぐ
+                        return true
                     }
                     return false
                 }

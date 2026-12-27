@@ -4,6 +4,8 @@ import SwiftSoup
 /// 結果 HTML のバーコード画像を取得し、`data:` URI に置き換える。
 /// 画像 URL がセッション依存でも後から（オフラインでも）表示できるよう、照会した WKWebView の Cookie を付けて取得する。
 public final class BarcodeImageInliner: Sendable {
+    public static let maxImageBytes = 2 * 1024 * 1024
+
     private let session: URLSession
 
     public init(session: URLSession? = nil) {
@@ -13,7 +15,7 @@ public final class BarcodeImageInliner: Sendable {
             let config = URLSessionConfiguration.ephemeral
             config.httpCookieAcceptPolicy = .never
             config.httpShouldSetCookies = false
-            self.session = URLSession(configuration: config)
+            self.session = URLSession(configuration: config, delegate: SameOriginRedirectDelegate(), delegateQueue: nil)
         }
     }
 
@@ -30,8 +32,9 @@ public final class BarcodeImageInliner: Sendable {
                   let targetUrl = URL(string: src, relativeTo: pageUrl)?.absoluteURL
             else { continue }
 
-            // サイトの Cookie を他のホストへ送らない
-            guard targetUrl.host?.lowercased() == pageUrl.host?.lowercased(),
+            // サイトの Cookie を他のホストや非 HTTPS へ送らない
+            guard targetUrl.scheme?.lowercased() == "https",
+                  targetUrl.host?.lowercased() == pageUrl.host?.lowercased(),
                   targetUrl.scheme?.lowercased() == pageUrl.scheme?.lowercased()
             else { continue }
 
@@ -52,9 +55,10 @@ public final class BarcodeImageInliner: Sendable {
         }
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                return nil
-            }
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  data.count <= Self.maxImageBytes
+            else { return nil }
             let mime = http.mimeType?.lowercased() ?? "image/png"
             guard mime.hasPrefix("image/") else { return nil }
             return "data:\(mime);base64,\(data.base64EncodedString())"
@@ -62,5 +66,28 @@ public final class BarcodeImageInliner: Sendable {
             DebugLog.log("lookup", "barcode image inline failed \(DebugLog.causeChain(error))")
             return nil
         }
+    }
+}
+
+/// 別ホスト・非 HTTPS へのリダイレクトを拒否し、Cookie 漏洩を防ぐデリゲート。
+private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let original = task.originalRequest?.url,
+              let next = request.url,
+              next.scheme?.lowercased() == "https",
+              next.host?.lowercased() == original.host?.lowercased(),
+              next.port == original.port
+        else {
+            DebugLog.log("lookup", "blocked image redirect")
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }

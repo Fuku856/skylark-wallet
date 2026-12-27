@@ -5,7 +5,7 @@ public enum CodeExtractor {
     public static let maxInputLength = 100_000
 
     private static let urlRegex = try! NSRegularExpression(
-        pattern: "https?://[\\x21-\\x28\\x2A-\\x3B\\x3D\\x3F-\\x5C\\x5E-\\x7E]+",
+        pattern: "https?://[\\x21\\x23-\\x28\\x2A-\\x3B\\x3D\\x3F-\\x5C\\x5E-\\x7E]+",
         options: [.caseInsensitive]
     )
     private static let dashesRegex = try! NSRegularExpression(

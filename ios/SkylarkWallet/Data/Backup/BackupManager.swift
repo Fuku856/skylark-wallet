@@ -50,14 +50,7 @@ public final class BackupManager: @unchecked Sendable {
             defer {
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-            if let size = attributes?[.size] as? Int, size > Self.maxFileSize {
-                throw BackupError.notBackupFile
-            }
-            let fileData = try Data(contentsOf: url)
-            guard fileData.count <= Self.maxFileSize else {
-                throw BackupError.notBackupFile
-            }
+            let fileData = try readFileLimited(url: url, maxSize: Self.maxFileSize)
             let plain = try BackupFormat.open(file: fileData, password: BackupPassword.normalize(password))
             let entries = try BackupPayload.decode(bytes: plain)
             let summary = try await repository.importBackup(entries)
@@ -67,5 +60,28 @@ public final class BackupManager: @unchecked Sendable {
             DebugLog.log("backup", "import failed \(DebugLog.causeChain(error))")
             throw error
         }
+    }
+
+    /// 巨大ファイルによる OOM を防ぐため、上限サイズまでチャンク読み込みする。
+    private func readFileLimited(url: URL, maxSize: Int) throws -> Data {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        if let size = attributes?[.size] as? Int, size > maxSize {
+            throw BackupError.notBackupFile
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        let chunkSize = 64 * 1024
+        var result = Data()
+        while true {
+            guard let chunk = try handle.read(upToCount: chunkSize), !chunk.isEmpty else {
+                break
+            }
+            if result.count + chunk.count > maxSize {
+                throw BackupError.notBackupFile
+            }
+            result.append(chunk)
+        }
+        return result
     }
 }
