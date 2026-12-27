@@ -80,7 +80,11 @@ fun LookupOverlay(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            TextButton(onClick = onSkip) { Text(stringResource(R.string.lookup_skip)) }
+                            val canSkip = state.phase != RefreshViewModel.Phase.Saving &&
+                                state.phase != RefreshViewModel.Phase.WaitingNext
+                            TextButton(onClick = onSkip, enabled = canSkip) {
+                                Text(stringResource(R.string.lookup_skip))
+                            }
                         }
                     },
                 )
@@ -136,6 +140,7 @@ private fun StatusBanner(state: RefreshViewModel.UiState.Active) {
                         RefreshViewModel.Phase.AwaitingCheck -> R.string.lookup_status_check
                         RefreshViewModel.Phase.Submitting -> R.string.lookup_status_submitting
                         RefreshViewModel.Phase.Saving -> R.string.lookup_status_saving
+                        RefreshViewModel.Phase.WaitingNext -> R.string.lookup_status_waiting
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,

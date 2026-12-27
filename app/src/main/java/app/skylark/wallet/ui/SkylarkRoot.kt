@@ -118,7 +118,7 @@ fun SkylarkRoot(
                     val result = snackbarHostState.showSnackbar(
                         message = message,
                         actionLabel = if (event.canRetry) resources.getString(R.string.retry) else null,
-                        duration = if (event.canRetry) SnackbarDuration.Long else SnackbarDuration.Short,
+                        duration = if (event.canRetry || event.longDuration) SnackbarDuration.Long else SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) refreshViewModel.retry()
                 }

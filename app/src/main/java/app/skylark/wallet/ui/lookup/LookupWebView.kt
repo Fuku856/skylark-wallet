@@ -27,6 +27,7 @@ import app.skylark.wallet.data.remote.ResultParser
 import app.skylark.wallet.diagnostics.DebugLog
 import app.skylark.wallet.ui.common.applyLookupSettings
 import org.jsoup.Jsoup
+import java.io.ByteArrayInputStream
 
 /** WebView で起きたことを照会の状態（[RefreshViewModel]）へ伝える。 */
 interface LookupPageListener {
@@ -79,8 +80,9 @@ fun LookupWebView(
             driver?.release()
             webView.stopLoading()
             webView.clearHistory()
-            webView.clearCache(true)
             webView.destroy()
+            // 公開静的ファイル（CSS / JS / ロゴ）のキャッシュを残してサイトへのリクエスト数を抑える。
+            // 結果ページのサブリソース（バーコード画像等）は shouldInterceptRequest で読み込まない。
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
             WebStorage.getInstance().deleteAllData()
@@ -113,6 +115,7 @@ class LookupPageDriver(
     private var code9: String? = null
     private var agree = false
     private var inputHandled = false
+    @Volatile
     private var submitted = false
     private var resultHandled = false
     private var failed = false
@@ -153,10 +156,26 @@ class LookupPageDriver(
             fail(RefreshViewModel.PageProblem.Network)
         }
 
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val url = request.url.toString()
+            if (shouldSkipSubresource(submitted, request.isForMainFrame, url)) {
+                DebugLog.log("lookup", "skip subresource path=${pathOf(url)}")
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    204,
+                    "No Content",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
+            }
+            return super.shouldInterceptRequest(view, request)
+        }
+
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
             if (!request.isForMainFrame) return
             DebugLog.log("lookup", "http error status=${errorResponse.statusCode}")
-            if (errorResponse.statusCode == HTTP_SERVICE_UNAVAILABLE) fail(RefreshViewModel.PageProblem.Maintenance)
+            httpErrorProblem(errorResponse.statusCode)?.let(::fail)
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -318,9 +337,23 @@ class LookupPageDriver(
 
     private fun pathOf(url: String): String = runCatching { java.net.URI(url).path }.getOrNull() ?: "?"
 
-    private companion object {
-        const val POLL_MILLIS = 500L
-        const val PAGE_TIMEOUT_MILLIS = 30_000L
-        const val HTTP_SERVICE_UNAVAILABLE = 503
+    companion object {
+        private const val POLL_MILLIS = 500L
+        private const val PAGE_TIMEOUT_MILLIS = 30_000L
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val HTTP_SERVICE_UNAVAILABLE = 503
+
+        internal fun httpErrorProblem(statusCode: Int): RefreshViewModel.PageProblem? = when (statusCode) {
+            HTTP_FORBIDDEN, HTTP_TOO_MANY_REQUESTS -> RefreshViewModel.PageProblem.RateLimited
+            HTTP_SERVICE_UNAVAILABLE -> RefreshViewModel.PageProblem.Maintenance
+            else -> null
+        }
+
+        internal fun shouldSkipSubresource(
+            submitted: Boolean,
+            isForMainFrame: Boolean,
+            url: String?,
+        ): Boolean = submitted && !isForMainFrame && LookupHost.isAllowed(url)
     }
 }
