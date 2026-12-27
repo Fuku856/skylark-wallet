@@ -9,7 +9,7 @@ public enum CodeExtractor {
         options: [.caseInsensitive]
     )
     private static let dashesRegex = try! NSRegularExpression(
-        pattern: "(?<=[0-9A-Za-z])[\\u{2010}-\\u{2015}\\u{2212}\\u{30FC}](?=[0-9A-Za-z])"
+        pattern: "(?<=[0-9A-Za-z])[\\u2010-\\u2015\\u2212\\u30FC](?=[0-9A-Za-z])"
     )
     private static let hyphen9Regex = try! NSRegularExpression(
         pattern: "(?<![0-9A-Za-z-])([0-9A-Za-z]{3})-([0-9A-Za-z]{3})-([0-9A-Za-z]{3})(?![0-9A-Za-z-])"

@@ -5,7 +5,7 @@ public enum MemoNormalizer {
     public static let maxLength = 40
 
     private static let controlRegex = try! NSRegularExpression(
-        pattern: "[\\x00-\\x1F\\x7F\\u{0085}\\u{2028}\\u{2029}]"
+        pattern: "[\\x00-\\x1F\\x7F\\u0085\\u2028\\u2029]"
     )
     private static let spacesRegex = try! NSRegularExpression(pattern: "\\s+")
 
