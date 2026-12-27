@@ -92,12 +92,19 @@ public struct ToastBannerOverlay: View {
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let label = toast.actionLabel {
-                        Button(label) {
+                        Button {
                             toast.performAction()
                             center.dismiss()
+                        } label: {
+                            Text(label)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(SkylarkColors.primary)
+                        .padding(.vertical, -8)
+                        .padding(.trailing, -6)
                     }
                 }
                 .padding(.horizontal, 16)

@@ -70,8 +70,13 @@ public struct LookupOverlayView: View {
                                 .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(.tint)
                             let canSkip = state.phase != .saving && state.phase != .waitingNext
-                            Button("スキップ", action: onSkip)
-                                .disabled(!canSkip)
+                            Button(action: onSkip) {
+                                Text("スキップ")
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 8)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(!canSkip)
                         }
                     }
                 }

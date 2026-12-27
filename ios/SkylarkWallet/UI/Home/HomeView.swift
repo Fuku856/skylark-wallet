@@ -286,11 +286,18 @@ public struct HomeView: View {
                 .foregroundStyle(SkylarkColors.onErrorContainer)
             HStack {
                 Spacer()
-                Button("読み込めない券を削除") {
+                Button {
                     confirmingDeleteUnreadable = true
+                } label: {
+                    Text("読み込めない券を削除")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(SkylarkColors.onErrorContainer)
+                .padding(.vertical, -8)
+                .padding(.trailing, -12)
             }
         }
         .padding(16)
@@ -332,6 +339,8 @@ public struct HomeView: View {
                 }
                 .padding(.vertical, 8)
                 .padding(.horizontal, 4)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -359,14 +368,17 @@ public struct HomeView: View {
     private var floatingToolbar: some View {
         SkylarkGlassContainer(spacing: 12) {
             HStack(spacing: 12) {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     Button {
                         showAdd = true
                     } label: {
                         Label("追加", systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+                            .padding(.leading, 22)
+                            .padding(.trailing, 18)
+                            .padding(.vertical, 14)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(SkylarkColors.primary)
@@ -376,15 +388,16 @@ public struct HomeView: View {
                     } label: {
                         Label("更新", systemImage: "arrow.clockwise")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+                            .padding(.leading, 18)
+                            .padding(.trailing, 22)
+                            .padding(.vertical, 14)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(state.active.isEmpty ? Color.secondary : SkylarkColors.primary)
                     .disabled(state.active.isEmpty)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
                 .skylarkGlassCapsule(interactive: true)
 
                 if state.hasBarcode {
