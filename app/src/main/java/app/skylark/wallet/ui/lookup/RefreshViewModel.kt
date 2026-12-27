@@ -29,14 +29,21 @@ import kotlinx.coroutines.launch
  * 次の券への移動はアプリが行い、reCAPTCHA のチェック（と画像の選択）は必ず人が行う。
  *
  * 状態遷移: LoadingPage → AwaitingCheck →（チェック完了で自動送信）Submitting → Saving →
- * (成功 → 次の券 / 認証失敗 → LoadingPage で開き直す / エラー → 終了)
+ * (成功 → WaitingNext → 次の券 / 認証失敗 → LoadingPage で開き直す / エラー → 終了)
  */
 @HiltViewModel
-class RefreshViewModel @Inject constructor(
+class RefreshViewModel internal constructor(
     private val voucherRepository: VoucherRepository,
-    private val settingsRepository: SettingsRepository,
     private val saveLookupResult: SaveLookupResultUseCase,
+    private val isTermsAgreed: suspend () -> Boolean,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        voucherRepository: VoucherRepository,
+        settingsRepository: SettingsRepository,
+        saveLookupResult: SaveLookupResultUseCase,
+    ) : this(voucherRepository, saveLookupResult, { settingsRepository.current().termsAgreed })
 
     sealed interface Phase {
         /** 入力画面を読み込み、番号を入れている。 */
@@ -48,8 +55,11 @@ class RefreshViewModel @Inject constructor(
         /** チェックが済み、送信した結果ページを待っている。 */
         data object Submitting : Phase
 
-        /** 結果ページを解析・保存している（一括更新では次の券までの間隔もここで待つ）。 */
+        /** 結果ページを解析・保存している。 */
         data object Saving : Phase
+
+        /** 一括更新で次の券を開くまで間隔を空けて待っている。 */
+        data object WaitingNext : Phase
     }
 
     data class Progress(val current: Int, val total: Int)
@@ -84,7 +94,7 @@ class RefreshViewModel @Inject constructor(
     }
 
     /** WebView のページで起きた問題。 */
-    enum class PageProblem { Network, Maintenance, Unexpected }
+    enum class PageProblem { Network, Maintenance, RateLimited, Unexpected }
 
     private enum class Mode { Single, Batch, Official }
 
@@ -161,8 +171,7 @@ class RefreshViewModel @Inject constructor(
     }
 
     private suspend fun begin(newMode: Mode, newQueue: List<Voucher>, startIndex: Int, startSucceeded: Int = 0) {
-        val settings = settingsRepository.current()
-        if (!settings.termsAgreed) {
+        if (!isTermsAgreed()) {
             _events.send(Event.TermsRequired)
             return
         }
@@ -281,6 +290,7 @@ class RefreshViewModel @Inject constructor(
                 Event.Failed(R.string.error_network, canRetry = true, batchProgress = progress)
             }
             PageProblem.Maintenance -> Event.Failed(R.string.error_maintenance, batchProgress = progress)
+            PageProblem.RateLimited -> Event.Failed(R.string.error_rate_limited, batchProgress = progress)
             PageProblem.Unexpected -> Event.Failed(R.string.error_parse, batchProgress = progress)
         }
         _events.trySend(event)
@@ -303,11 +313,14 @@ class RefreshViewModel @Inject constructor(
 
     /**
      * 次の券へ進む。一括更新で送信の直後なら、連続して送信しないよう [BATCH_INTERVAL_MILLIS] 待つ。
-     * 待っている間は [Phase.Saving] のまま。
+     * 待っている間は [Phase.WaitingNext] になる。
      */
     private suspend fun next(afterSubmit: Boolean) {
         // 待っている間にスキップされたら券を2枚進めないよう、待ってから進める
-        if (afterSubmit && index + 1 < queue.size) delay(BATCH_INTERVAL_MILLIS)
+        if (afterSubmit && index + 1 < queue.size) {
+            updatePhase(setOf(Phase.Saving), Phase.WaitingNext)
+            delay(BATCH_INTERVAL_MILLIS)
+        }
         index++
         if (index >= queue.size) finish(notify = mode == Mode.Batch) else startCurrent()
     }
@@ -324,6 +337,6 @@ class RefreshViewModel @Inject constructor(
 
     companion object {
         /** 一括更新で、送信してから次の券の入力画面を開くまでの最短の間隔。 */
-        const val BATCH_INTERVAL_MILLIS = 2_000L
+        const val BATCH_INTERVAL_MILLIS = 5_000L
     }
 }

@@ -136,6 +136,7 @@ private fun StatusBanner(state: RefreshViewModel.UiState.Active) {
                         RefreshViewModel.Phase.AwaitingCheck -> R.string.lookup_status_check
                         RefreshViewModel.Phase.Submitting -> R.string.lookup_status_submitting
                         RefreshViewModel.Phase.Saving -> R.string.lookup_status_saving
+                        RefreshViewModel.Phase.WaitingNext -> R.string.lookup_status_waiting
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,

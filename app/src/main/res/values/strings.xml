@@ -83,6 +83,7 @@
     <string name="lookup_status_check">「私はロボットではありません」にチェックを付けてください。ご優待番号と規約への同意は入力済みで、チェックが済むと自動で送信します。</string>
     <string name="lookup_status_submitting">送信しています…</string>
     <string name="lookup_status_saving">結果を保存しています…</string>
+    <string name="lookup_status_waiting">サイトへの連続アクセスを避けるため、少し待っています…</string>
     <string name="lookup_check_rejected">認証を確認できませんでした。もう一度チェックしてください。</string>
     <string name="refresh_updated">%1$s の残高を更新しました（%2$s円）</string>
     <string name="refresh_batch_finished">%1$d / %2$d 枚を更新しました</string>
@@ -91,6 +92,7 @@
     <string name="error_invalid_code">ご優待番号が無効です。</string>
     <string name="error_suspended">サイトがこのご優待番号の取り扱いを一時停止しています。券に表示したサイトの案内をご確認ください。</string>
     <string name="error_maintenance">サイトがメンテナンス中です。時間をおいてお試しください。</string>
+    <string name="error_rate_limited">アクセスが一時的に制限されています。しばらく時間を置いてお試しください。</string>
     <string name="error_parse">結果を読み取れませんでした。サイトの仕様が変わった可能性があります。</string>
     <string name="error_unknown">照会に失敗しました。</string>
 
