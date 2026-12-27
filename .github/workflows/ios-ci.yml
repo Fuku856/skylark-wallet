@@ -26,14 +26,6 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Cache SwiftPM source packages
-        uses: actions/cache@v4
-        with:
-          path: ios/SourcePackages
-          key: ${{ runner.os }}-spm-${{ hashFiles('ios/project.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-spm-
-
       - name: Select available iOS 18+ iPhone Simulator
         id: sim
         run: |
@@ -75,7 +67,6 @@ jobs:
             -project ios/SkylarkWallet.xcodeproj \
             -scheme SkylarkWallet \
             -destination "id=$UDID" \
-            -clonedSourcePackagesDirPath ios/SourcePackages \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 60 \
@@ -88,7 +79,6 @@ jobs:
             -scheme SkylarkWallet \
             -configuration Release \
             -destination "generic/platform=iOS" \
-            -clonedSourcePackagesDirPath ios/SourcePackages \
             -archivePath "$RUNNER_TEMP/SkylarkWallet.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -105,12 +95,12 @@ jobs:
           rm -rf "$RUNNER_TEMP/ipa" dist
           mkdir -p "$RUNNER_TEMP/ipa/Payload" dist
           cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-dev.ipa" Payload)
-          unzip -l dist/skylark-wallet_ios-dev.ipa | head -n 30
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/skylark-wallet_ios-phase1.ipa" Payload)
+          unzip -l dist/skylark-wallet_ios-phase1.ipa | head -n 30
 
       - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: skylark-wallet-ios-ipa
-          path: dist/skylark-wallet_ios-dev.ipa
+          name: skylark-wallet-ios-phase1-ipa
+          path: dist/skylark-wallet_ios-phase1.ipa
           retention-days: 30
