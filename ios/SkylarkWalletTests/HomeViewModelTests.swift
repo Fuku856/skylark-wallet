@@ -101,9 +101,9 @@ final class HomeViewModelTests: XCTestCase {
             html: "<html></html>"
         )
 
-        guard await waitUntil(description: "observed voucher balance reflected") {
+        guard await waitUntil(description: "observed voucher balance reflected", {
             vm.state.total == 1000 && vm.state.active.first?.balance == 1000
-        } else { return }
+        }) else { return }
 
         XCTAssertEqual(vm.state.total, 1000)
         XCTAssertEqual(vm.state.active.first?.balance, 1000)
