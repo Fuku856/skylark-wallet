@@ -15,10 +15,22 @@
 
 ## ビルド・確認
 
+### Android
+
 ```sh
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebug
 ```
 
-- テストのメソッド名は ASCII にする（日本語名だと、ロケールによってはクラスファイルのパスでビルドが失敗する）。
+### iOS
+
+macOS 環境では `ios/` 配下で XcodeGen を使ってプロジェクトを生成し、`xcodebuild` でビルド・テストする（Windows 等では PR 作成時に `.github/workflows/ios-ci.yml` が自動実行される）。
+
+```sh
+cd ios
+xcodegen generate
+xcodebuild test -project SkylarkWallet.xcodeproj -scheme SkylarkWallet -destination 'platform=iOS Simulator,name=iPhone 16'
+```
+
+- テストのメソッド名は Android / iOS ともに ASCII にする（日本語名だと、ロケールによってはクラスファイルのパスでビルドが失敗する）。
