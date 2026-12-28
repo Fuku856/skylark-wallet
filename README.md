@@ -96,11 +96,11 @@ ios/SkylarkWallet/
  └── UI/                         # Home / Lookup（WKWebView）/ Barcode / WebView / Settings / Onboarding / Lock / Common / Theme / Root
 ```
 
-主なライブラリ: GRDB.swift / SwiftSoup / CryptoKit / LocalAuthentication / UserNotifications / XcodeGen
+主なライブラリ: GRDB.swift / SwiftSoup / CryptoKit / LocalAuthentication / UserNotifications
 
 ## サイトの仕様（2026-11-24 に再確認）
 
-`GET https://www.skylarkyutaiken.com/input` の実 HTML（`app/src/test/resources/skylark/input.html`）から確認しました。照会はこの画面を WebView で開き、`ui/lookup/LookupScript.kt` の JavaScript で番号の入力と送信を行います。
+`GET https://www.skylarkyutaiken.com/input` の実 HTML（`app/src/test/resources/skylark/input.html`）から確認しました。照会はこの画面を WebView で開き、`ui/lookup/LookupScript.kt`（iOS は `ios/SkylarkWallet/UI/Lookup/LookupScript.swift`）の JavaScript で番号の入力と送信を行います。
 
 | 項目 | 内容 |
 |---|---|
@@ -147,6 +147,7 @@ ios/SkylarkWallet/
 ```sh
 cd ios
 xcodegen generate
+# -destination の name には利用可能な iOS 18 以降のシミュレータ名を指定
 xcodebuild test \
   -project SkylarkWallet.xcodeproj \
   -scheme SkylarkWallet \
@@ -203,9 +204,9 @@ keystore のファイルとパスワードは、必ず安全な場所にバッ�
 - バーコード画面・公式画面・ご優待番号の表示・バックアップのパスワード画面では、Android は `FLAG_SECURE`、iOS は `SecureScreenModifier`（セキュアキャンバス抽出＋画面収録・ミラーリング時ブラー）でスクリーンショットと収録を防ぎます。iOS ではさらに `AppPrivacyShield` によりアプリ切替時のスナップショットを隠蔽します。
 - Android は `allowBackup="false"` およびバックアップ・端末間転送ルールで DB と Keyset を除外しています。iOS は GRDB SQLite に iCloud バックアップ除外属性とファイル保護（`completeUntilFirstUserAuthentication`）を付与しています。機種変更・OS 間移行には設定の「バックアップを作成」「バックアップから復元」を使います（下記）。
 - 通信は HTTPS のみ（Android: `network_security_config` で cleartext 禁止、iOS: ATS により `NSAllowsArbitraryLoads=false`）。OkHttp の通信ログはデバッグビルドのみで、本文と Cookie は出しません。
-- WebView（Android: `WebView`、iOS: `WKWebView`）はサイト（`https://www.skylarkyutaiken.com`）以外への画面遷移や新しいウィンドウを無効化しています。照会が終わったら Cookie と DOM ストレージを消します。
-- Android の照会 WebView はファイル・コンテンツへのアクセス・位置情報・フォームの保存を無効化し、DOM ストレージは照会画面だけで有効にします。JS ブリッジ（`addJavascriptInterface`）は使わず、User-Agent も変えません。
-- Android の照会 WebView は公開静的ファイル（CSS / JS / ロゴ）の HTTP キャッシュを残してリクエスト数を抑える一方、送信後の結果ページでは自サイトのサブリソース（バーコード画像等）を読み込まないことでキャッシュ残留や二重取得を防ぎます。
+- 照会の WebView はサイト（`https://www.skylarkyutaiken.com`）以外への画面遷移や新しいウィンドウを無効化しています。JS ブリッジ（Android: `addJavascriptInterface`、iOS: `WKScriptMessageHandler`）は使わず、User-Agent も変えません。
+- 照会の WebView は公開静的ファイル（CSS / JS / ロゴ）の HTTP キャッシュを残してリクエスト数を抑える一方、Cookie と DOM ストレージ（iOS は LocalStorage / SessionStorage / IndexedDB）は照会終了後に削除します。さらに送信後の結果ページでは自サイトのサブリソース（バーコード画像等）を読み込まないことで（iOS は `WKContentRuleList` で画像ブロック）、キャッシュ残留や二重取得を防ぎます。
+- Android の照会 WebView はファイル・コンテンツへのアクセス・位置情報・フォームの保存を無効化し、DOM ストレージは照会画面だけで有効にします。
 - 照会の画面も画面保護（Android: `FLAG_SECURE`、iOS: `SecureScreenModifier`）でスクリーンショットを防ぎます。
 - iOS で他アプリから `Documents/Inbox/` 経由で受け取った `.skwb` ファイルは、復元完了・致命的エラー・キャンセル後に自動削除します。
 - 起動時の生体認証ロック（設定で ON/OFF）。
@@ -223,7 +224,7 @@ keystore のファイルとパスワードは、必ず安全な場所にバッ�
 | 読み込み | 同じ9桁が登録済みの券は飛ばして追加する。ファイルサイズ・反復回数・展開後のサイズに上限を設け、細工したファイルを拒否する |
 
 - 書き出しの前には、アプリのロック設定に関わらず毎回、生体認証または画面ロックでの本人確認を求めます（画面ロックが無い端末では作成できません）。
-- パスワードの表示・入力画面は `FLAG_SECURE` でスクリーンショットを禁止します（写真がクラウドに同期され、ファイルと同じ場所に置かれるのを避けるため）。
+- パスワードの表示・入力画面は画面保護（Android: `FLAG_SECURE`、iOS: `SecureScreenModifier`）でスクリーンショットを防ぎます（写真がクラウドに同期され、ファイルと同じ場所に置かれるのを避けるため）。
 - ファイルとパスワードの両方が他人に渡ると券を使われるおそれがあるので、別々に保管し、移行後は削除するよう画面で案内します。
 
 ## ライセンス

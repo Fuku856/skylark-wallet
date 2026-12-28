@@ -30,6 +30,7 @@ macOS 環境では `ios/` 配下で XcodeGen を使ってプロジェクトを�
 ```sh
 cd ios
 xcodegen generate
+# -destination の name には利用可能な iOS 18 以降のシミュレータ名を指定
 xcodebuild test -project SkylarkWallet.xcodeproj -scheme SkylarkWallet -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
