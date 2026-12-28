@@ -13,6 +13,7 @@ public final class AppContainer {
     public let saveLookupResult: SaveLookupResultUseCase
     public let deleteVoucher: DeleteVoucherUseCase
     public let backupManager: BackupManager
+    public let backupViewModel: BackupViewModel
     public let refreshViewModel: RefreshViewModel
     public let lockViewModel: LockViewModel
     public let homeViewModel: HomeViewModel
@@ -50,13 +51,23 @@ public final class AppContainer {
         self.registerVouchers = regMany
         self.saveLookupResult = saveUseCase
         self.deleteVoucher = delUseCase
-        self.backupManager = BackupManager(repository: repo)
+        let backupMgr = BackupManager(repository: repo)
+        let lockVM = LockViewModel()
+        self.backupManager = backupMgr
         self.refreshViewModel = RefreshViewModel(
             repository: repo,
             saveLookupResult: saveUseCase,
             isTermsAgreed: { settings.settings.termsAgreed }
         )
-        self.lockViewModel = LockViewModel()
+        self.lockViewModel = lockVM
+        self.backupViewModel = BackupViewModel(
+            manager: backupMgr,
+            authenticate: { [lockVM] in
+                lockVM.authenticating = true
+                defer { lockVM.authenticating = false }
+                return await BiometricAuth.authenticate(reason: "本人確認のため認証してください")
+            }
+        )
         self.homeViewModel = HomeViewModel(
             repository: repo,
             registerVoucher: regOne,

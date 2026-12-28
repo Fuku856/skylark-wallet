@@ -28,6 +28,23 @@ public struct SkylarkRootView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: settings.termsPrompted)
+            .sheet(
+                item: Binding(
+                    get: { container.backupViewModel.pendingImport },
+                    set: { if $0 == nil { container.backupViewModel.cancelImport() } }
+                )
+            ) { _ in
+                BackupPasswordInputSheet(
+                    wrongPassword: container.backupViewModel.pendingImport?.wrongPassword ?? false,
+                    isWorking: container.backupViewModel.isWorking,
+                    disableScreenshotProtection: settings.disableScreenshotProtection,
+                    onInputChanged: { container.backupViewModel.clearImportError() },
+                    onSubmit: { password in
+                        Task { await container.backupViewModel.submitImport(password: password) }
+                    },
+                    onCancel: { container.backupViewModel.cancelImport() }
+                )
+            }
 
             if let active = container.refreshViewModel.activeState {
                 LookupOverlayView(
@@ -68,6 +85,30 @@ public struct SkylarkRootView: View {
         .onChange(of: container.batchImportViewModel.sharedText) { _, newText in
             guard newText != nil, settings.termsPrompted, !path.isEmpty else { return }
             path.removeAll()
+        }
+        .sheet(
+            item: Binding(
+                get: { container.backupViewModel.displayedExportedPassword },
+                set: { if $0 == nil { container.backupViewModel.dismissExportedPassword() } }
+            )
+        ) { item in
+            BackupPasswordDisplaySheet(
+                item: item,
+                disableScreenshotProtection: settings.disableScreenshotProtection,
+                onDone: { container.backupViewModel.dismissExportedPassword() }
+            )
+        }
+        .alert(
+            container.backupViewModel.alertMessage?.title ?? "",
+            isPresented: Binding(
+                get: { container.backupViewModel.alertMessage != nil },
+                set: { if !$0 { container.backupViewModel.dismissAlert() } }
+            ),
+            presenting: container.backupViewModel.alertMessage
+        ) { _ in
+            Button("閉じる") { container.backupViewModel.dismissAlert() }
+        } message: { item in
+            Text(item.message)
         }
     }
 
@@ -113,7 +154,7 @@ public struct SkylarkRootView: View {
         case .settings:
             SettingsView(
                 settingsRepository: container.settingsRepository,
-                backupManager: container.backupManager,
+                backupViewModel: container.backupViewModel,
                 lockViewModel: container.lockViewModel,
                 notificationScheduler: container.notificationScheduler,
                 onOpenTerms: { path.append(.terms) }

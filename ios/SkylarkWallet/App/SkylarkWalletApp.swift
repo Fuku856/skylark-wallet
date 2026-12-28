@@ -55,16 +55,16 @@ struct SkylarkWalletApp: App {
         }
     }
 
-    /// `skylarkwallet://import?text=...` からテキストを受け取る（App ID 1 消費で完結する案A）。
+    /// `skylarkwallet://import?text=...` または `.skwb` ファイル URL を受け取って振り分ける。
     private func handleOpenUrl(_ url: URL) {
-        guard url.scheme?.lowercased() == "skylarkwallet",
-              url.host?.lowercased() == "import",
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let rawText = components.queryItems?.first(where: { $0.name == "text" })?.value
-        else { return }
-        let trimmed = String(rawText.prefix(CodeExtractor.maxInputLength))
-        guard !trimmed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        DebugLog.log("share", "received url scheme import")
-        container.batchImportViewModel.sharedText = trimmed
+        guard let action = IncomingUrlRouter.parse(url) else { return }
+        switch action {
+        case let .importText(trimmed):
+            DebugLog.log("share", "received url scheme import")
+            container.batchImportViewModel.sharedText = trimmed
+        case let .importBackupFile(fileUrl):
+            DebugLog.log("backup", "received skwb file url")
+            container.backupViewModel.selectImportFile(fileUrl)
+        }
     }
 }
