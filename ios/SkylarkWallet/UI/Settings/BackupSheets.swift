@@ -21,40 +21,43 @@ public struct BackupPasswordDisplaySheet: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                Text("\(item.count) 枚の優待券を保存しました。\n復元するときに次のパスワードが必要です。")
-                    .font(.body)
-                    .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        Text("\(item.count) 枚の優待券を保存しました。\n復元するときに次のパスワードが必要です。")
+                            .font(.body)
+                            .multilineTextAlignment(.center)
 
-                Text(item.password)
-                    .font(.title3.monospaced().bold())
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                        Text(item.password)
+                            .font(.title3.monospaced().bold())
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
 
-                Text("パスワードはこの画面でしか表示できません。紙に書き留め、ファイルとは別に保管してください（スクリーンショットは撮れません）。移行が終わったら、ファイルとメモは削除・処分してください。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                        Text("パスワードはこの画面でしか表示できません。紙に書き留め、ファイルとは別に保管してください（スクリーンショットは撮れません）。移行が終わったら、ファイルとメモは削除・処分してください。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
 
-                Button {
-                    noted.toggle()
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: noted ? "checkmark.square.fill" : "square")
-                            .font(.title3)
-                            .foregroundStyle(noted ? SkylarkColors.primary : Color.secondary)
-                        Text("パスワードを書き留めました")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                        Spacer()
+                        Button {
+                            noted.toggle()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: noted ? "checkmark.square.fill" : "square")
+                                    .font(.title3)
+                                    .foregroundStyle(noted ? SkylarkColors.primary : Color.secondary)
+                                Text("パスワードを書き留めました")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(noted ? .isSelected : [])
                     }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
+                    .padding(24)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(noted ? .isSelected : [])
-
-                Spacer()
 
                 Button {
                     onDone()
@@ -67,8 +70,10 @@ public struct BackupPasswordDisplaySheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(SkylarkColors.primary)
                 .disabled(!noted)
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
             }
-            .padding(24)
             .navigationTitle("パスワードを控えてください")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -117,58 +122,63 @@ public struct BackupPasswordInputSheet: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("バックアップを作成したときに表示されたパスワードを入力してください。ハイフンや空白、大文字・小文字は区別しません。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("XXXX-XXXX-XXXX-XXXX-XXXX", text: Binding(
-                        get: { password },
-                        set: { newValue in
-                            let clamped = String(newValue.prefix(Self.maxPasswordInput))
-                            if clamped != password {
-                                password = clamped
-                                onInputChanged()
-                            }
-                        }
-                    ))
-                    .focused($isFocused)
-                    .font(.body.monospaced())
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .disabled(isWorking)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        if canSubmit {
-                            isFocused = false
-                            onSubmit(password)
-                        }
-                    }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(wrongPassword ? Color.red : Color.clear, lineWidth: 1)
-                    )
-
-                    if wrongPassword {
-                        Text("パスワードが違うか、ファイルが壊れています")
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
-                }
-
-                if isWorking {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("処理しています…")
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("バックアップを作成したときに表示されたパスワードを入力してください。ハイフンや空白、大文字・小文字は区別しません。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                    }
-                }
 
-                Spacer()
+                        VStack(alignment: .leading, spacing: 6) {
+                            TextField("XXXX-XXXX-XXXX-XXXX-XXXX", text: Binding(
+                                get: { password },
+                                set: { newValue in
+                                    let clamped = String(newValue.prefix(Self.maxPasswordInput))
+                                    if clamped != password {
+                                        password = clamped
+                                        onInputChanged()
+                                    }
+                                }
+                            ))
+                            .focused($isFocused)
+                            .font(.body.monospaced())
+                            .keyboardType(.asciiCapable)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .disabled(isWorking)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                if canSubmit {
+                                    isFocused = false
+                                    onSubmit(password)
+                                }
+                            }
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(wrongPassword ? Color.red : Color.clear, lineWidth: 1)
+                            )
+
+                            if wrongPassword {
+                                Text("パスワードが違うか、ファイルが壊れています")
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+
+                        if isWorking {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("処理しています…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(24)
+                }
+                .scrollDismissesKeyboard(.interactively)
 
                 HStack(spacing: 12) {
                     Button {
@@ -195,18 +205,28 @@ public struct BackupPasswordInputSheet: View {
                     .tint(SkylarkColors.primary)
                     .disabled(!canSubmit)
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
             }
-            .padding(24)
             .navigationTitle("バックアップから復元")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完了") {
+                    Button {
                         isFocused = false
+                    } label: {
+                        Text("完了")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: 44, minHeight: 36)
+                            .contentShape(Rectangle())
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SkylarkColors.primary)
                 }
+                .skylarkHideGlassBackground()
             }
             .task {
                 try? await Task.sleep(for: .milliseconds(350))

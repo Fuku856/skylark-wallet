@@ -21,6 +21,7 @@ final class IncomingUrlRouterTests: XCTestCase {
 
     func testIgnoresNonSkwbFileUrlAndUnknownScheme() {
         XCTAssertNil(IncomingUrlRouter.parse(URL(fileURLWithPath: "/tmp/notes.txt")))
+        XCTAssertNil(IncomingUrlRouter.parse(URL(fileURLWithPath: "/tmp/folder.skwb", isDirectory: true)))
         XCTAssertNil(IncomingUrlRouter.parse(URL(string: "https://example.com/backup.skwb")!))
         XCTAssertNil(IncomingUrlRouter.parse(URL(string: "skylarkwallet://other?text=ABC123XYZ")!))
         XCTAssertNil(IncomingUrlRouter.parse(URL(string: "skylarkwallet://import?text=%20%20")!))

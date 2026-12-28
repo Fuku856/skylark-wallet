@@ -139,7 +139,7 @@ public struct SettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        if backupViewModel.isWorking {
+                        if backupViewModel.activeOperation == .exporting {
                             Spacer()
                             ProgressView()
                         }
@@ -160,7 +160,7 @@ public struct SettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        if backupViewModel.isWorking {
+                        if backupViewModel.activeOperation == .importing {
                             Spacer()
                             ProgressView()
                         }
@@ -269,6 +269,9 @@ public struct SettingsView: View {
                 backupViewModel.handleExporterCompletion(result)
             }
         }
+        .onChange(of: backupViewModel.showingExporter) { _, isPresented in
+            backupViewModel.onExporterPresentationChanged(isPresented)
+        }
         .fileImporter(
             isPresented: $showingImporter,
             allowedContentTypes: [.skylarkBackup, .data],
@@ -283,14 +286,7 @@ public struct SettingsView: View {
                     }
                 }
             case let .failure(error):
-                let nsError = error as NSError
-                if nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError {
-                    return
-                }
-                backupViewModel.alertMessage = BackupViewModel.AlertMessage(
-                    title: "バックアップ",
-                    message: "ファイルを選択できませんでした: \(error.localizedDescription)"
-                )
+                backupViewModel.handleImporterFailure(error)
             }
         }
         .alert(

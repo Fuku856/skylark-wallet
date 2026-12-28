@@ -32,7 +32,10 @@ public struct SkylarkRootView: View {
                 item: Binding(
                     get: { container.backupViewModel.pendingImport },
                     set: { if $0 == nil { container.backupViewModel.cancelImport() } }
-                )
+                ),
+                onDismiss: {
+                    container.backupViewModel.onImportSheetDismissed()
+                }
             ) { _ in
                 BackupPasswordInputSheet(
                     wrongPassword: container.backupViewModel.pendingImport?.wrongPassword ?? false,

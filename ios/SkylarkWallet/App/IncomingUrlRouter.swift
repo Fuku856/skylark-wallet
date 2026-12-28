@@ -9,7 +9,7 @@ public enum IncomingUrlAction: Equatable, Sendable {
 /// `skylarkwallet://import?text=...` および `.skwb` ファイル URL の振り分けを行う純粋ロジック。
 public enum IncomingUrlRouter {
     public static func parse(_ url: URL) -> IncomingUrlAction? {
-        if url.isFileURL, url.pathExtension.lowercased() == BackupManager.fileExtension {
+        if url.isFileURL, !url.hasDirectoryPath, url.pathExtension.lowercased() == BackupManager.fileExtension {
             return .importBackupFile(url)
         }
         guard url.scheme?.lowercased() == "skylarkwallet",
