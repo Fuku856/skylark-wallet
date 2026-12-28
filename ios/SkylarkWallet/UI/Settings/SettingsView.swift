@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 extension UTType {
@@ -32,11 +33,13 @@ private struct SettingsAlert: Identifiable {
     let message: String
 }
 
-/// 設定画面（Phase 2 基本版。Phase 3 で期限通知スケジューラや GitHub リンク等を仕上げる）。
+/// 設定画面（セキュリティ・表示・有効期限通知・バックアップ・規約情報）。
 public struct SettingsView: View {
+    @Environment(\.openURL) private var openURL
     @Bindable var settingsRepository: SettingsRepository
     let backupManager: BackupManager
     @Bindable var lockViewModel: LockViewModel
+    @Bindable var notificationScheduler: ExpiryNotificationScheduler
     let onOpenTerms: () -> Void
 
     @State private var showingImporter = false
@@ -51,6 +54,8 @@ public struct SettingsView: View {
     @State private var displayedExportedPassword: ExportedPasswordItem?
     @State private var alertItem: SettingsAlert?
     @State private var isWorking = false
+    @State private var showingNotificationDeniedAlert = false
+    @State private var isUpdatingNotification = false
 
     private var s: AppSettings { settingsRepository.settings }
     private var appVersion: String {
@@ -110,6 +115,35 @@ public struct SettingsView: View {
                 )) {
                     Text("期限が近い順").tag(BarcodeOrder.expiry)
                     Text("残高が少ない順").tag(BarcodeOrder.balance)
+                }
+            }
+
+            Section("通知") {
+                Toggle(
+                    isOn: Binding(
+                        get: { s.expiryNotification },
+                        set: { enabled in handleNotificationToggle(enabled) }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("有効期限の通知")
+                        Text("期限の30日前と7日前にお知らせします（サイトにはアクセスしません）")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(isUpdatingNotification)
+
+                if s.expiryNotification && notificationScheduler.authorizationState == .denied {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("端末の設定で通知がオフになっています。お知らせを受け取るには通知を許可してください。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("設定を開く") {
+                            openSystemNotificationSettings()
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
                 }
             }
 
@@ -203,6 +237,15 @@ public struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             lockViewModel.refreshCapability()
+            Task { await notificationScheduler.refreshAuthorizationStatus() }
+        }
+        .alert("通知が許可されていません", isPresented: $showingNotificationDeniedAlert) {
+            Button("設定を開く") {
+                openSystemNotificationSettings()
+            }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("有効期限のお知らせを受け取るには、端末の設定から Skylark Wallet の通知を許可してください。")
         }
         .alert("バックアップを作成", isPresented: $showingExportNotice) {
             Button("保存先を選ぶ") {
@@ -314,6 +357,23 @@ public struct SettingsView: View {
         } message: { item in
             Text(item.message)
         }
+    }
+
+    private func handleNotificationToggle(_ enabled: Bool) {
+        guard !isUpdatingNotification else { return }
+        isUpdatingNotification = true
+        Task {
+            defer { isUpdatingNotification = false }
+            let ok = await notificationScheduler.setEnabled(enabled)
+            if enabled && !ok {
+                showingNotificationDeniedAlert = true
+            }
+        }
+    }
+
+    private func openSystemNotificationSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        openURL(url)
     }
 
     private func handleBiometricToggle(_ enabled: Bool) {

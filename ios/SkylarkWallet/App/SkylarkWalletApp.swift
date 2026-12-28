@@ -25,6 +25,7 @@ struct SkylarkWalletApp: App {
                 AppPrivacyShield.shared.install()
                 container.lockViewModel.refreshCapability()
                 container.lockViewModel.unlockIfDisabled(biometricLock: settings.biometricLock)
+                container.notificationScheduler.startObserving()
             }
             .onChange(of: settings.biometricLock) { _, enabled in
                 container.lockViewModel.unlockIfDisabled(biometricLock: enabled)
@@ -35,6 +36,10 @@ struct SkylarkWalletApp: App {
                     container.lockViewModel.refreshCapability()
                     container.lockViewModel.unlockIfDisabled(biometricLock: settings.biometricLock)
                     container.homeViewModel.refreshNow()
+                    Task {
+                        await container.notificationScheduler.refreshAuthorizationStatus()
+                        await container.notificationScheduler.resync()
+                    }
                 case .background:
                     if settings.biometricLock && !container.lockViewModel.authenticating {
                         container.lockViewModel.lock()
