@@ -53,6 +53,24 @@ public struct SecretSettingsSheet: View {
                         }
                     }
                 }
+
+                Section("診断情報（画面保護）") {
+                    let diagnostics = SecureScreenDiagnostics.shared
+                    LabeledContent("セキュアキャンバス") {
+                        Text(diagnostics.isCanvasExtracted ? "抽出済み" : "未適用・フォールバック")
+                            .foregroundStyle(.secondary)
+                    }
+                    LabeledContent("キャンバス種別") {
+                        Text(diagnostics.lastCanvasClassName)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    LabeledContent("スクリーンショット検知回数") {
+                        Text("\(diagnostics.screenshotDetectedCount)")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .navigationTitle("詳細設定（試験的機能）")
             .navigationBarTitleDisplayMode(.inline)
@@ -62,6 +80,6 @@ public struct SecretSettingsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
