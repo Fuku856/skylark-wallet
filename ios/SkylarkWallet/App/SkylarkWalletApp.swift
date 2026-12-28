@@ -26,7 +26,6 @@ struct SkylarkWalletApp: App {
                 container.lockViewModel.refreshCapability()
                 container.lockViewModel.unlockIfDisabled(biometricLock: settings.biometricLock)
                 container.notificationScheduler.startObserving()
-                Task { await container.notificationScheduler.resync() }
             }
             .onChange(of: settings.biometricLock) { _, enabled in
                 container.lockViewModel.unlockIfDisabled(biometricLock: enabled)

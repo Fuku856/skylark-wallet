@@ -256,4 +256,32 @@ final class ExpiryNotificationPlannerTests: XCTestCase {
         XCTAssertFalse(pruned.contains(pending))
         XCTAssertTrue(pruned.contains("v2:30:0"))
     }
+
+    func testCatchUpSkippedWhenCollidingWithSmallerThreshold() {
+        let expiry = jstMillis(year: 2027, month: 3, day: 31, hour: 23, minute: 59, second: 59, millisecond: 999)
+        let now = jstMillis(year: 2027, month: 3, day: 24, hour: 14)
+        let voucher = makeVoucher(id: "v1", balance: 1000, expiryAt: expiry)
+
+        let plan = ExpiryNotificationPlanner.plan(vouchers: [voucher], notifiedKeys: [], now: now)
+
+        XCTAssertEqual(plan.notifications.count, 1)
+        XCTAssertEqual(plan.notifications[0].thresholdDays, 7)
+        XCTAssertEqual(plan.notifications[0].fireAtMillis, jstMillis(year: 2027, month: 3, day: 25, hour: 9))
+        XCTAssertEqual(plan.notifications[0].title, "優待券の有効期限まであと7日です")
+    }
+
+    func testSameDayBeforeAndAfterNineAmJst() {
+        let expiry = jstMillis(year: 2027, month: 3, day: 31, hour: 23, minute: 59, second: 59, millisecond: 999)
+        let voucher = makeVoucher(id: "v1", balance: 1000, expiryAt: expiry)
+
+        let morning = jstMillis(year: 2027, month: 3, day: 31, hour: 7)
+        let morningPlan = ExpiryNotificationPlanner.plan(vouchers: [voucher], notifiedKeys: [], now: morning)
+        XCTAssertEqual(morningPlan.notifications.count, 1)
+        XCTAssertEqual(morningPlan.notifications[0].thresholdDays, 7)
+        XCTAssertEqual(morningPlan.notifications[0].fireAtMillis, jstMillis(year: 2027, month: 3, day: 31, hour: 9))
+
+        let afterNine = jstMillis(year: 2027, month: 3, day: 31, hour: 10)
+        let afterNinePlan = ExpiryNotificationPlanner.plan(vouchers: [voucher], notifiedKeys: [], now: afterNine)
+        XCTAssertTrue(afterNinePlan.notifications.isEmpty)
+    }
 }

@@ -84,6 +84,7 @@ public final class ExpiryNotificationScheduler {
     private var observeTask: Task<Void, Never>?
     private var isSyncing = false
     private var needsResync = false
+    private var syncWaiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         repository: any VoucherRepositoryProtocol,
@@ -155,10 +156,18 @@ public final class ExpiryNotificationScheduler {
     public func resync() async {
         if isSyncing {
             needsResync = true
+            await withCheckedContinuation { continuation in
+                syncWaiters.append(continuation)
+            }
             return
         }
         isSyncing = true
-        defer { isSyncing = false }
+        defer {
+            isSyncing = false
+            let waiters = syncWaiters
+            syncWaiters.removeAll()
+            waiters.forEach { $0.resume() }
+        }
 
         repeat {
             needsResync = false
@@ -194,8 +203,10 @@ public final class ExpiryNotificationScheduler {
             now: now
         )
 
-        if !existingIds.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: existingIds)
+        let plannedIds = Set(plan.notifications.map(\.identifier))
+        let obsoleteIds = existingIds.filter { !plannedIds.contains($0) }
+        if !obsoleteIds.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: obsoleteIds)
         }
 
         var updatedKeys = plan.updatedNotifiedKeys
