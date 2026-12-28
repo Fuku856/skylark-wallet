@@ -79,7 +79,9 @@ public struct SecureScreenModifier: ViewModifier {
     }
 
     private func updateCapturedState() {
-        isCaptured = UIScreen.screens.contains(where: \.isCaptured)
+        isCaptured = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .contains { $0.screen.isCaptured }
     }
 }
 

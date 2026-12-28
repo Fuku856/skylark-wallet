@@ -39,7 +39,7 @@ public final class BarcodeImageInliner: Sendable {
             else { continue }
 
             if let dataUri = await fetchAsDataUri(url: targetUrl, referer: pageUrl, cookie: cookie) {
-                try? img.attr("src", dataUri)
+                _ = try? img.attr("src", dataUri)
             }
         }
         return (try? doc.outerHtml()) ?? html

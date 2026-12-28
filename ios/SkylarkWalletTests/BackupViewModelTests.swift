@@ -40,18 +40,18 @@ private final class MockBackupManager: BackupManaging, @unchecked Sendable {
     }
 
     func createExportData() async throws -> BackupManager.ExportResult {
-        lock.lock()
-        _exportCallCount += 1
-        let result = _exportResult
-        lock.unlock()
+        let result = lock.withLock {
+            _exportCallCount += 1
+            return _exportResult
+        }
         return try result.get()
     }
 
     func importBackup(from url: URL, password: String) async throws -> ImportSummary {
-        lock.lock()
-        _importCallCount += 1
-        let result = _importResult
-        lock.unlock()
+        let result = lock.withLock {
+            _importCallCount += 1
+            return _importResult
+        }
         return try result.get()
     }
 }
