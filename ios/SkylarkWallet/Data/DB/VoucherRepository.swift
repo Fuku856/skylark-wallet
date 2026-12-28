@@ -120,13 +120,14 @@ public final class VoucherRepository: VoucherRepositoryProtocol, @unchecked Send
                 )
             )
         }
+        let recordsToInsert = records
         try await database.dbQueue.write { db in
-            for record in records {
+            for record in recordsToInsert {
                 try record.insert(db)
             }
         }
-        DebugLog.log("voucher", "addAll count=\(records.count)")
-        return records.compactMap { toDomain($0) }
+        DebugLog.log("voucher", "addAll count=\(recordsToInsert.count)")
+        return recordsToInsert.compactMap { toDomain($0) }
     }
 
     public func saveResult(id: String, result: VoucherResult, html: String) async throws {

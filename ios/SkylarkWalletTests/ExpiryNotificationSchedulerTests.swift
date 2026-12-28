@@ -70,21 +70,19 @@ private final class MockNotificationCenter: UserNotificationCenterProtocol, @unc
     }
 
     func authorizationStatus() async -> NotificationAuthorizationState {
-        lock.lock()
-        defer { lock.unlock() }
-        return _status
+        lock.withLock { _status }
     }
 
     func requestAuthorization() async throws -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        _requestAuthCallCount += 1
-        if _grantOnRequest {
-            _status = .authorized
-            return true
-        } else {
-            _status = .denied
-            return false
+        lock.withLock {
+            _requestAuthCallCount += 1
+            if _grantOnRequest {
+                _status = .authorized
+                return true
+            } else {
+                _status = .denied
+                return false
+            }
         }
     }
 
@@ -101,13 +99,10 @@ private final class MockNotificationCenter: UserNotificationCenterProtocol, @unc
     }
 
     func add(_ request: UNNotificationRequest) async throws {
-        let delay: UInt64
-        let shouldFail: Bool
-        lock.lock()
-        _addCallCount += 1
-        delay = _addDelayNanoseconds
-        shouldFail = _failingIdentifiers.contains(request.identifier)
-        lock.unlock()
+        let (delay, shouldFail) = lock.withLock {
+            _addCallCount += 1
+            return (_addDelayNanoseconds, _failingIdentifiers.contains(request.identifier))
+        }
 
         if delay > 0 {
             try await Task.sleep(nanoseconds: delay)
@@ -116,10 +111,10 @@ private final class MockNotificationCenter: UserNotificationCenterProtocol, @unc
             throw MockError.scheduledFailure
         }
 
-        lock.lock()
-        _pending.removeAll { $0.identifier == request.identifier }
-        _pending.append(request)
-        lock.unlock()
+        lock.withLock {
+            _pending.removeAll { $0.identifier == request.identifier }
+            _pending.append(request)
+        }
     }
 }
 
