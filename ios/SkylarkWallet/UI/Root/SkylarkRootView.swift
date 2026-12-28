@@ -115,6 +115,7 @@ public struct SkylarkRootView: View {
                 settingsRepository: container.settingsRepository,
                 backupManager: container.backupManager,
                 lockViewModel: container.lockViewModel,
+                notificationScheduler: container.notificationScheduler,
                 onOpenTerms: { path.append(.terms) }
             )
         case .terms:

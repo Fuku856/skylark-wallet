@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UserNotifications
 
 /// アプリ全体の依存関係コンテナ。
 @MainActor
@@ -16,8 +17,10 @@ public final class AppContainer {
     public let lockViewModel: LockViewModel
     public let homeViewModel: HomeViewModel
     public let batchImportViewModel: BatchImportViewModel
+    public let notificationScheduler: ExpiryNotificationScheduler
     public let toastCenter: ToastCenter
     public var startupError: String?
+    private let notificationDelegate = ExpiryNotificationDelegate()
 
     public init() {
         let settings = SettingsRepository()
@@ -60,6 +63,11 @@ public final class AppContainer {
             deleteVoucher: delUseCase
         )
         self.batchImportViewModel = BatchImportViewModel(registerVouchers: regMany)
+        self.notificationScheduler = ExpiryNotificationScheduler(
+            repository: repo,
+            settingsRepository: settings
+        )
         self.toastCenter = ToastCenter()
+        UNUserNotificationCenter.current().delegate = notificationDelegate
     }
 }
